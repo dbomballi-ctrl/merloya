@@ -130,7 +130,40 @@ try {
       || aggregate.rows[0]?.merchant_status !== "confirmed") {
     throw new Error("Concurrent payment reviews left a stale aggregate state: " + JSON.stringify(aggregate.rows[0]));
   }
-  console.log(`PASS: ${concurrency} concurrent checkouts, safe idempotent replay, and concurrent payment aggregation.`);
+  // Verify multiple notification workers claim disjoint outbox rows.
+  const eventIds = Array.from({ length: concurrency }, () => randomUUID());
+  await admin.query(`
+    insert into public.whatsapp_event_outbox(id,event_key,event_type,order_id,source_id,payload)
+    select x.id,'ci-claim:'||x.id::text,'ci_concurrency_test',$1,$1,'{}'::jsonb
+    from unnest($2::uuid[]) as x(id)
+  `, [orderId,eventIds]);
+
+  const claimResults = await Promise.all(Array.from({ length: concurrency }, async () => {
+    const client = new Client({ connectionString });
+    clients.push(client);
+    await client.connect();
+    const result = await client.query(
+      "select id from public.claim_whatsapp_outbox_batch(1)",
+    );
+    return result.rows.map((row) => row.id);
+  }));
+  const claimedIds = claimResults.flat();
+  if (claimedIds.length !== concurrency || new Set(claimedIds).size !== concurrency
+      || eventIds.some((id) => !claimedIds.includes(id))) {
+    throw new Error(`Outbox workers did not claim ${concurrency} distinct events: ${claimedIds.length} returned`);
+  }
+  const claimState = await admin.query(`
+    select count(*)::int as processing,
+           count(*) filter (where attempts=1)::int as first_attempts
+    from public.whatsapp_event_outbox
+    where id=any($1::uuid[])
+  `, [eventIds]);
+  if (claimState.rows[0]?.processing !== concurrency
+      || claimState.rows[0]?.first_attempts !== concurrency) {
+    throw new Error("Outbox claim state is inconsistent: " + JSON.stringify(claimState.rows[0]));
+  }
+
+  console.log(`PASS: ${concurrency} concurrent checkouts, concurrent payment aggregation, and ${concurrency} disjoint outbox claims.`);
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()));
   if (orderIds.size && merchantId) {

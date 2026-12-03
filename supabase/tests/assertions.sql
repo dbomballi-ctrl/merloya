@@ -129,10 +129,13 @@ begin
   ) then
     raise exception 'A sensitive commerce table is missing RLS';
   end if;
-  if has_table_privilege('anon','public._backup_orders','SELECT')
-     or has_table_privilege('authenticated','public._backup_orders','SELECT')
-     or has_table_privilege('anon','public._backup_merchant_orders','SELECT')
-     or has_table_privilege('authenticated','public._backup_merchant_orders','SELECT') then
+  if (to_regclass('public._backup_orders') is not null and (
+        has_table_privilege('anon','public._backup_orders','SELECT')
+        or has_table_privilege('authenticated','public._backup_orders','SELECT')
+      )) or (to_regclass('public._backup_merchant_orders') is not null and (
+        has_table_privilege('anon','public._backup_merchant_orders','SELECT')
+        or has_table_privilege('authenticated','public._backup_merchant_orders','SELECT')
+      )) then
     raise exception 'Backup transaction tables are readable by client roles';
   end if;
   if has_table_privilege('anon','public.platform_settings','UPDATE')

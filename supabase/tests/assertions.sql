@@ -15,6 +15,14 @@ begin
   if to_regclass('public.public_merchants') is null then
     raise exception 'Missing public_merchants view';
   end if;
+  if to_regclass('public.orders_customer_created_idx') is null
+     or to_regclass('public.merchant_orders_merchant_created_idx') is null
+     or to_regclass('public.transfer_payments_order_idx') is null
+     or to_regclass('public.payment_proofs_payment_id_idx') is null
+     or to_regclass('public.whatsapp_event_outbox_pending_idx') is null
+     or to_regclass('public.whatsapp_outbox_processing_lease_idx') is null then
+    raise exception 'Missing transactional or WhatsApp outbox performance indexes';
+  end if;
   if not exists (
     select 1 from information_schema.columns
     where table_schema='public' and table_name='orders'

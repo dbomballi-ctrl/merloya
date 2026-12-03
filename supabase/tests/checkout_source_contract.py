@@ -94,4 +94,4 @@ if 'db.rpc("manage_merlo_courier_role_atomic"' not in courier:
 if 'db.from("profiles").update({ role:' in courier:
     raise SystemExit("Courier role changes must not bypass the atomic database RPC")
 
-print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts and {len(whatsapp_required)} WhatsApp safety contracts and atomic courier-role contract.")
+print(f"Validated {len(required)} checkout backend contracts, {len(frontend_required)} frontend operations contracts, {len(whatsapp_required)} WhatsApp safety contracts, authenticated tracking, and atomic courier-role/dispatch contracts.")

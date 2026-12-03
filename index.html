@@ -386,6 +386,7 @@ async function renderAccount(user){
         '<label class="muted" for="review-note-'+esc(x.id)+'">Observación (opcional)</label><input id="review-note-'+esc(x.id)+'" maxlength="500" placeholder="Motivo si se rechaza" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;margin:6px 0">'+
         '<div style="display:flex;gap:8px"><button class="primary" style="width:50%" data-review="verified" data-payment="'+esc(x.id)+'">Verificar</button><button class="pill" style="width:50%" data-review="rejected" data-payment="'+esc(x.id)+'">Rechazar</button></div></section>';
     }).join('');
+    document.querySelectorAll('[data-proof]').forEach(btn=>btn.addEventListener('click',()=>uploadPaymentProof(btn.dataset.proof,btn)));
     document.querySelectorAll('[data-review]').forEach(btn=>btn.addEventListener('click',()=>reviewPayment(btn.dataset.payment,btn.dataset.review,btn)));
     if(profile.role==='admin')await renderAdminDeliveryAssignments();
     if(profile.role==='admin')await renderCourierManagement();

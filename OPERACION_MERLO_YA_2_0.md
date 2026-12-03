@@ -97,6 +97,10 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `grant_authenticated_public_merchant_fields`
 - `revoke_anon_private_table_access`
 - `add_free_pickup_fulfillment`
+- `20261203224000_atomic_delivery_assignment`
+- `20261203224500_atomic_courier_role_changes`
+- `20261203225000_lock_courier_profile_on_assignment`
+- `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 
 El repositorio conserva además `202611080002_transferencias_multiproveedor.sql` como base histórica para reproducir el esquema desde el fixture local. No se debe volver a aplicar manualmente en el proyecto conectado sin verificar primero el historial de migraciones.
@@ -142,6 +146,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - Los pedidos demo no generan obligaciones de transferencia ni eventos de WhatsApp.
 - El cálculo de rutas procesa hasta cinco comercios en paralelo, con timeout de 8 segundos por consulta y máximo de 20 comercios por pedido.
 - El checkout mantiene la RPC transaccional e idempotente; la misma clave y huella devuelve el pedido original.
+- La asignación de repartidores y los cambios de rol se serializan bloqueando el perfil del repartidor; evita asignar entregas a una cuenta que se está deshabilitando al mismo tiempo.
 - El outbox usa claves de evento únicas y `FOR UPDATE SKIP LOCKED`; las reservas abandonadas se recuperan después de 10 minutos.
 - CI valida el tipado de las Edge Functions, contratos del checkout, sintaxis del frontend, migraciones locales y pruebas transaccionales del checkout/outbox.
 - **Pendiente:** no existe todavía un worker que envíe automáticamente los eventos por WhatsApp. La función desplegada valida plantillas, pero no envía mensajes. El enlace `wa.me` sigue requiriendo que el usuario toque Enviar.

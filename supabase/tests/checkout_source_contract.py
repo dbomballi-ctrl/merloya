@@ -51,6 +51,11 @@ missing_whatsapp = [label for label, needle in whatsapp_required.items() if need
 if missing_whatsapp:
     raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
 
+if "public_code: publicOrder?.public_code" not in source:
+    raise SystemExit("Checkout must return the stable public order tracking code")
+if 'href="/pedido/' not in frontend or "data.public_code" not in frontend:
+    raise SystemExit("Checkout receipt must link to the authenticated order tracking route")
+
 tracking = Path("supabase/functions/get-order-tracking/index.ts").read_text(encoding="utf-8")
 if ".eq(\"customer_id\", userData.user.id)" not in tracking:
     raise SystemExit("Order tracking must enforce customer ownership")

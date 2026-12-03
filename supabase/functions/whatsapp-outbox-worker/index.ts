@@ -92,7 +92,7 @@ function detailForOrder(suborders: any[], items: any[]) {
 
 async function loadOrderContext(db: any, event: OutboxEvent) {
   const { data: order, error: orderError } = await db.from("orders")
-    .select("id,customer_id,customer_phone,delivery_address,fulfillment_type,subtotal,shipping_total,total_amount,is_demo")
+    .select("id,public_code,customer_id,customer_phone,delivery_address,fulfillment_type,subtotal,shipping_total,total_amount,is_demo")
     .eq("id", event.order_id).single();
   if (orderError || !order) throw new Error("No se encontró el pedido asociado al evento.");
   if (order.is_demo === true) return { skip: "demo_order" };
@@ -126,7 +126,7 @@ async function loadOrderContext(db: any, event: OutboxEvent) {
     const merchant = profileMap.get(row.merchant_id);
     return `${clean(row.merchant_name_snapshot, profileName(merchant, "Comercio"))}: ${clean(merchant?.domicilio || merchant?.address, "Dirección no informada")}`;
   }).join(" | ");
-  const orderCode = `MY-${String(order.id).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const orderCode = clean(order.public_code, `MY-${String(order.id).replace(/-/g, "").slice(0, 8).toUpperCase()}`);
   const trackingUrl = `https://merloya.com/pedido/${orderCode}`;
   const fulfillment = order.fulfillment_type === "pickup" ? "Retiro" : "Delivery";
   const customerName = profileName(customer, "Cliente");

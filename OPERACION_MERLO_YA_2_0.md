@@ -80,7 +80,9 @@
 - `manage-courier-profiles`
 - `admin-catalog`
 - `manage-merchant-orders`
-- `notify-order-whatsapp` (solo validación de plantillas; envío deshabilitado)
+- `notify-order-whatsapp` (validación administrativa de plantillas)
+- `whatsapp-outbox-worker` (envío transaccional desde la cola, con modo de prueba restringido)
+- `get-order-tracking` (seguimiento autenticado del pedido por código público)
 - `super-service` (endpoint legado sin operaciones comerciales)
 
 Las funciones operativas requieren JWT y validan el rol en servidor. La clave `SUPABASE_SERVICE_ROLE_KEY` solo existe en el runtime de Edge Functions y nunca debe incluirse en el frontend.

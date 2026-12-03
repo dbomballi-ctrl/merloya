@@ -94,15 +94,15 @@ begin
     raise exception 'service_role cannot execute checkout RPC';
   end if;
 
-  if has_function_privilege('anon','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
-     or has_function_privilege('authenticated','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
+  if has_function_privilege('anon','public.register_merlo_payment_proof(uuid,text,uuid,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.register_merlo_payment_proof(uuid,text,uuid,text)','EXECUTE')
      or has_function_privilege('anon','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
      or has_function_privilege('authenticated','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
      or has_function_privilege('anon','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE')
      or has_function_privilege('authenticated','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE') then
     raise exception 'Untrusted roles can execute privileged payment or delivery RPCs';
   end if;
-  if not has_function_privilege('service_role','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
+  if not has_function_privilege('service_role','public.register_merlo_payment_proof(uuid,text,uuid,text)','EXECUTE')
      or not has_function_privilege('service_role','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
      or not has_function_privilege('service_role','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE') then
     raise exception 'service_role is missing payment or delivery RPC execution grants';

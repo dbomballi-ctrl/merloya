@@ -5,6 +5,7 @@ on:
     branches: [main, merlo-ya-2.0-frontend-rebuild]
     paths:
       - "supabase/functions/**"
+      - "supabase/tests/checkout_source_contract.py"
       - "index.html"
       - ".github/workflows/supabase-functions.yml"
   push:
@@ -31,6 +32,8 @@ jobs:
             echo "Checking $fn"
             deno check "$fn"
           done
+      - name: Check checkout security and behavior contracts
+        run: python3 supabase/tests/checkout_source_contract.py
       - name: Check inline JavaScript and static HTML IDs
         run: |
           python3 - <<'PY'

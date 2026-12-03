@@ -24,6 +24,17 @@ create index if not exists order_items_product_id_idx
 create index if not exists orders_customer_created_idx
   on public.orders(customer_id,created_at desc);
 
+-- The hosted legacy schema has rider_id; clean rebuild fixtures may not.
+do $
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='orders' and column_name='rider_id'
+  ) then
+    create index if not exists orders_rider_id_idx on public.orders(rider_id);
+  end if;
+end $;
+
 create index if not exists payment_proofs_payment_id_idx
   on public.payment_proofs(payment_id);
 create index if not exists payment_proofs_uploaded_by_idx

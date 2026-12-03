@@ -35,3 +35,6 @@ verify_jwt = true
 
 [functions.whatsapp-outbox-worker]
 verify_jwt = true
+
+[functions.get-order-tracking]
+verify_jwt = true

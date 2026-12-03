@@ -1,5 +1,5 @@
 -- Structural/security smoke tests for the eight Merlo Ya 2.0 migrations.
-do $$
+do $assert$
 declare
   v_constraint text;
   v_options text[];
@@ -103,4 +103,8 @@ begin
        'public.claim_whatsapp_outbox_batch(integer)','EXECUTE') then
     raise exception 'service_role cannot claim WhatsApp outbox events';
   end if;
-end $;
+  if position('is_demo' in pg_get_functiondef(
+       'public.enqueue_whatsapp_order_created()'::regprocedure)) = 0 then
+    raise exception 'Demo orders are not excluded from WhatsApp outbox';
+  end if;
+end $assert$;

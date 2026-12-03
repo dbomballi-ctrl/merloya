@@ -101,6 +101,23 @@ begin
     raise exception 'service_role is missing payment or delivery RPC execution grants';
   end if;
 
+  if to_regprocedure('public.manage_merlo_courier_role_atomic(uuid,text,uuid)') is null then
+    raise exception 'Atomic courier role management RPC is missing';
+  end if;
+  if has_function_privilege('anon','public.manage_merlo_courier_role_atomic(uuid,text,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.manage_merlo_courier_role_atomic(uuid,text,uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.manage_merlo_courier_role_atomic(uuid,text,uuid)','EXECUTE') then
+    raise exception 'Courier role RPC grants are unsafe';
+  end if;
+  if position('for update' in lower(pg_get_functiondef(
+       'public.assign_merlo_delivery_atomic(uuid,uuid,uuid)'::regprocedure))) = 0 then
+    raise exception 'Courier eligibility is not locked during delivery assignment';
+  end if;
+  if position('for update' in lower(pg_get_functiondef(
+       'public.manage_merlo_courier_role_atomic(uuid,text,uuid)'::regprocedure))) = 0 then
+    raise exception 'Courier role changes are not serialized';
+  end if;
+
   if exists (
     select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public'

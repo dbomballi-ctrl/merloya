@@ -268,7 +268,7 @@ try {
   console.log(`PASS: ${concurrency} idempotent retries, ${concurrency} independent customer checkouts, concurrent payment aggregation, and ${concurrency} disjoint outbox claims.`);
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()));
-  if (orderIds.size && merchantId) {
+  if ((orderIds.size || customerIds.length) && merchantId) {
     await admin.query("begin");
     try {
       await admin.query("delete from public.checkout_idempotency where customer_id=$1 and idempotency_key=$2", [merchantId, idempotencyKey]);

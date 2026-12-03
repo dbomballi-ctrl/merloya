@@ -5,6 +5,15 @@ const WABA_ID = "3074696092882561";
 const PHONE_NUMBER_ID = "1461961246998351";
 const GRAPH_VERSION = "v27.0";
 const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
+const TEMPLATE_VARIABLES: Record<string, number> = {
+  merloya_pago_cliente: 6,
+  merloya_pago_comercio: 8,
+  merloya_listo_asignar: 6,
+  merloya_repartidor_asignado: 9,
+  merloya_en_camino: 5,
+  merloya_entregado: 3,
+  merloya_entregado_comercio: 4,
+};
 
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
@@ -245,11 +254,15 @@ async function loadTemplates(token: string) {
 }
 
 function assertTemplateParameters(template: any, templateName: string, parameters: string[]) {
+  const expected = TEMPLATE_VARIABLES[templateName];
+  if (expected === undefined || parameters.length !== expected) {
+    throw new Error(`La plantilla ${templateName} requiere ${expected ?? "una cantidad no definida"} variables y el sistema preparó ${parameters.length}.`);
+  }
   const serialized = JSON.stringify(template.components ?? []);
   const indices = [...serialized.matchAll(/\{\{(\d+)\}\}/g)].map((match) => Number(match[1]));
-  const expected = indices.length ? Math.max(...indices) : 0;
-  if (expected !== parameters.length) {
-    throw new Error(`La plantilla ${templateName} espera ${expected} variables y el sistema preparó ${parameters.length}.`);
+  const metaExpected = indices.length ? Math.max(...indices) : expected;
+  if (metaExpected !== expected) {
+    throw new Error(`La definición de Meta para ${templateName} cambió: se esperaban ${expected} variables y Meta informa ${metaExpected}.`);
   }
 }
 

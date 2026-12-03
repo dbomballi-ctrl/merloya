@@ -7,7 +7,7 @@ const connectionString = process.env.TEST_DATABASE_URL
 const concurrency = 12;
 const admin = new Client({ connectionString });
 const clients = [];
-let orderId = null;
+const orderIds = new Set();
 let merchantId = null;
 let merchantOrderId = randomUUID();
 const idempotencyKey = randomUUID();
@@ -71,14 +71,18 @@ try {
     return result.rows[0].result;
   });
 
-  const results = await Promise.all(requests);
+  const settled = await Promise.allSettled(requests);
+  const results = settled.filter((item) => item.status === "fulfilled").map((item) => item.value);
+  for (const result of results) orderIds.add(result.order_id);
+  const failed = settled.filter((item) => item.status === "rejected");
+  if (failed.length) throw new Error(`${failed.length} concurrent checkout request(s) failed: ${String(failed[0].reason)}`);
   const ids = new Set(results.map((result) => result.order_id));
   const creators = results.filter((result) => result.replayed === false).length;
   const replays = results.filter((result) => result.replayed === true).length;
   if (ids.size !== 1 || creators !== 1 || replays !== concurrency - 1) {
     throw new Error(`Idempotency race: ids=${ids.size}, creators=${creators}, replays=${replays}`);
   }
-  orderId = results[0].order_id;
+  const orderId = results[0].order_id;
 
   const counts = await admin.query(`
     select
@@ -96,16 +100,18 @@ try {
   console.log(`PASS: ${concurrency} concurrent checkouts, 1 order, 1 suborder, 1 item, ${replays} safe replays.`);
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()));
-  if (orderId && merchantId) {
+  if (orderIds.size && merchantId) {
     await admin.query("begin");
     try {
       await admin.query("delete from public.checkout_idempotency where customer_id=$1 and idempotency_key=$2", [merchantId, idempotencyKey]);
-      await admin.query("delete from public.whatsapp_event_outbox where order_id=$1", [orderId]);
-      await admin.query("delete from public.delivery_assignments where order_id=$1", [orderId]);
-      await admin.query("delete from public.transfer_payments where order_id=$1", [orderId]);
-      await admin.query("delete from public.order_items where merchant_order_id in (select id from public.merchant_orders where order_id=$1)", [orderId]);
-      await admin.query("delete from public.merchant_orders where order_id=$1", [orderId]);
-      await admin.query("delete from public.orders where id=$1", [orderId]);
+      for (const orderId of orderIds) {
+        await admin.query("delete from public.whatsapp_event_outbox where order_id=$1", [orderId]);
+        await admin.query("delete from public.delivery_assignments where order_id=$1", [orderId]);
+        await admin.query("delete from public.transfer_payments where order_id=$1", [orderId]);
+        await admin.query("delete from public.order_items where merchant_order_id in (select id from public.merchant_orders where order_id=$1)", [orderId]);
+        await admin.query("delete from public.merchant_orders where order_id=$1", [orderId]);
+        await admin.query("delete from public.orders where id=$1", [orderId]);
+      }
       await admin.query("commit");
     } catch (error) {
       await admin.query("rollback");

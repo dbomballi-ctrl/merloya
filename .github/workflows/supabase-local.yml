@@ -68,3 +68,9 @@ jobs:
         run: |
           PGPASSWORD=postgres psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             -v ON_ERROR_STOP=1 -f supabase/tests/checkout_transactional.sql
+
+      - name: Install PostgreSQL client library for concurrency test
+        run: npm install --no-save --package-lock=false pg@8
+
+      - name: Test concurrent idempotent checkout
+        run: node supabase/tests/checkout_concurrency.mjs

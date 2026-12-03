@@ -81,4 +81,26 @@ begin
        'public.create_merlo_transfer_order(uuid,text,jsonb,jsonb,jsonb,jsonb)','EXECUTE') then
     raise exception 'service_role cannot execute checkout RPC';
   end if;
-end $$;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='whatsapp_event_outbox'
+      and column_name='claimed_at' and data_type='timestamp with time zone'
+  ) then
+    raise exception 'WhatsApp outbox claim lease column is missing';
+  end if;
+  if position('claimed_at' in pg_get_functiondef(
+       'public.claim_whatsapp_outbox_batch(integer)'::regprocedure)) = 0 then
+    raise exception 'WhatsApp outbox claim function does not recover stale leases';
+  end if;
+  if has_function_privilege('anon',
+       'public.claim_whatsapp_outbox_batch(integer)','EXECUTE')
+     or has_function_privilege('authenticated',
+       'public.claim_whatsapp_outbox_batch(integer)','EXECUTE') then
+    raise exception 'Untrusted roles can claim WhatsApp outbox events';
+  end if;
+  if not has_function_privilege('service_role',
+       'public.claim_whatsapp_outbox_batch(integer)','EXECUTE') then
+    raise exception 'service_role cannot claim WhatsApp outbox events';
+  end if;
+end $;

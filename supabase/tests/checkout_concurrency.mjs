@@ -134,7 +134,7 @@ try {
   const eventIds = Array.from({ length: concurrency }, () => randomUUID());
   await admin.query(`
     insert into public.whatsapp_event_outbox(id,event_key,event_type,order_id,source_id,payload)
-    select x.id,'ci-claim:'||x.id::text,'ci_concurrency_test',$1,$1,'{}'::jsonb
+    select x.id,'ci-claim:'||x.id::text,'order_created',$1,$1,'{}'::jsonb
     from unnest($2::uuid[]) as x(id)
   `, [orderId,eventIds]);
 

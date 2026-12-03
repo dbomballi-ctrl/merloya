@@ -42,6 +42,7 @@
 - Habilitación/deshabilitación de cuentas de repartidor.
 - Asignación manual de pedidos delivery confirmados.
 - Revisión de pagos de comercio y de delivery.
+- Validación administrativa de las siete plantillas de WhatsApp configuradas en Meta (consulta de estado/idioma/variables; no envía mensajes).
 
 ### Repartidor
 - Consulta de entregas asignadas.

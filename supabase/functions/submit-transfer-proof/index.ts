@@ -1,3 +1,4 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -7,6 +8,21 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+function scheduleWhatsAppDispatch() {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  if (!serviceKey || !url) return;
+  const task = fetch(`${url}/functions/v1/whatsapp-outbox-worker`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "process", limit: 10 }),
+    signal: AbortSignal.timeout(60000),
+  }).then(async (response) => {
+    if (!response.ok) console.error("WhatsApp outbox worker returned", response.status);
+  }).catch((error) => console.error("WhatsApp outbox dispatch failed", error));
+  EdgeRuntime.waitUntil(task);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -52,6 +68,7 @@ Deno.serve(async (req) => {
       }
       throw submitError;
     }
+    scheduleWhatsAppDispatch();
     return json({ success: true, status: result?.status ?? "proof_submitted" });
   } catch (error) {
     console.error(error);

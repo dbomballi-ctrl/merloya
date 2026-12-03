@@ -8,6 +8,8 @@ const concurrency = 12;
 const admin = new Client({ connectionString });
 const clients = [];
 const orderIds = new Set();
+const customerIds = [];
+const independentKeys = [];
 let merchantId = null;
 let merchantOrderId = randomUUID();
 const idempotencyKey = randomUUID();
@@ -97,6 +99,89 @@ try {
       || row.transfers !== 0 || row.whatsapp_events !== 0) {
     throw new Error("Concurrent checkout produced inconsistent or non-demo side effects: " + JSON.stringify(row));
   }
+  // Simulate 12 different customer accounts placing independent orders at the same time.
+  for (let i = 0; i < concurrency; i++) {
+    const customerId = randomUUID();
+    customerIds.push(customerId);
+    independentKeys.push({ customerId, key: randomUUID() });
+  }
+  await admin.query(`
+    insert into auth.users (
+      id,aud,role,email,encrypted_password,email_confirmed_at,
+      raw_app_meta_data,raw_user_meta_data,created_at,updated_at
+    )
+    select x.id,'authenticated','authenticated',
+      'ci-customer-'||replace(x.id::text,'-','')||'@merloya.test',
+      '',now(),'{}'::jsonb,
+      jsonb_build_object('nombre','Cliente CI'),now(),now()
+    from unnest($1::uuid[]) as x(id)
+  `, [customerIds]);
+  await admin.query(
+    "update public.profiles set is_demo=true where id=any($1::uuid[])",
+    [customerIds],
+  );
+  const customerFixture = await admin.query(
+    "select count(*)::int as count from public.profiles where id=any($1::uuid[]) and role='usuario' and is_demo=true",
+    [customerIds],
+  );
+  if (customerFixture.rows[0]?.count !== concurrency) {
+    throw new Error("Could not create isolated demo customer profiles for concurrency test");
+  }
+
+  const independentRequests = independentKeys.map(async ({ customerId, key }) => {
+    const client = new Client({ connectionString });
+    clients.push(client);
+    await client.connect();
+    const independentMerchantOrderId = randomUUID();
+    const independentFingerprint = createHash("sha256").update(randomUUID()).digest("hex");
+    const independentOrder = { ...order, customer_id: customerId };
+    const independentMerchantOrders = [{
+      ...merchantOrders[0],
+      id: independentMerchantOrderId,
+    }];
+    const independentItems = [{
+      ...orderItems[0],
+      merchant_order_id: independentMerchantOrderId,
+    }];
+    const result = await client.query(
+      `select public.create_merlo_transfer_order(
+        $1::uuid,$2::text,$3::jsonb,$4::jsonb,$5::jsonb,'[]'::jsonb
+      ) as result`,
+      [key,independentFingerprint,JSON.stringify(independentOrder),
+       JSON.stringify(independentMerchantOrders),JSON.stringify(independentItems)],
+    );
+    return result.rows[0].result;
+  });
+
+  const independentSettled = await Promise.allSettled(independentRequests);
+  const independentResults = independentSettled
+    .filter((item) => item.status === "fulfilled").map((item) => item.value);
+  const independentFailed = independentSettled.filter((item) => item.status === "rejected");
+  if (independentFailed.length) {
+    throw new Error(`${independentFailed.length} independent customer checkout(s) failed: ${String(independentFailed[0].reason)}`);
+  }
+  const independentOrderIds = independentResults.map((result) => result.order_id);
+  independentOrderIds.forEach((id) => orderIds.add(id));
+  if (new Set(independentOrderIds).size !== concurrency
+      || independentResults.some((result) => result.replayed !== false)) {
+    throw new Error("Independent customer checkouts did not create 12 distinct orders");
+  }
+  const independentCounts = await admin.query(`
+    select
+      count(*)::int as orders,
+      (select count(*)::int from public.merchant_orders where order_id=any($1::uuid[])) as merchant_orders,
+      (select count(*)::int from public.order_items oi join public.merchant_orders mo on mo.id=oi.merchant_order_id where mo.order_id=any($1::uuid[])) as items,
+      (select count(*)::int from public.transfer_payments where order_id=any($1::uuid[])) as transfers,
+      (select count(*)::int from public.whatsapp_event_outbox where order_id=any($1::uuid[])) as whatsapp_events
+    from public.orders where id=any($1::uuid[])
+  `, [independentOrderIds]);
+  const independentRow = independentCounts.rows[0];
+  if (independentRow.orders !== concurrency || independentRow.merchant_orders !== concurrency
+      || independentRow.items !== concurrency || independentRow.transfers !== 0
+      || independentRow.whatsapp_events !== 0) {
+    throw new Error("Concurrent independent checkouts produced inconsistent side effects: " + JSON.stringify(independentRow));
+  }
+
   // Verify two independent payment reviews cannot leave the aggregate order state stale.
   const paymentIds = [randomUUID(), randomUUID()];
   await admin.query(`
@@ -180,13 +265,16 @@ try {
     throw new Error("Outbox claim state is inconsistent: " + JSON.stringify(claimState.rows[0]));
   }
 
-  console.log(`PASS: ${concurrency} concurrent checkouts, concurrent payment aggregation, and ${concurrency} disjoint outbox claims.`);
+  console.log(`PASS: ${concurrency} idempotent retries, ${concurrency} independent customer checkouts, concurrent payment aggregation, and ${concurrency} disjoint outbox claims.`);
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()));
   if (orderIds.size && merchantId) {
     await admin.query("begin");
     try {
       await admin.query("delete from public.checkout_idempotency where customer_id=$1 and idempotency_key=$2", [merchantId, idempotencyKey]);
+      if (customerIds.length) {
+        await admin.query("delete from public.checkout_idempotency where customer_id=any($1::uuid[])", [customerIds]);
+      }
       for (const orderId of orderIds) {
         await admin.query("delete from public.whatsapp_event_outbox where order_id=$1", [orderId]);
         await admin.query("delete from public.delivery_assignments where order_id=$1", [orderId]);
@@ -194,6 +282,9 @@ try {
         await admin.query("delete from public.order_items where merchant_order_id in (select id from public.merchant_orders where order_id=$1)", [orderId]);
         await admin.query("delete from public.merchant_orders where order_id=$1", [orderId]);
         await admin.query("delete from public.orders where id=$1", [orderId]);
+      }
+      if (customerIds.length) {
+        await admin.query("delete from auth.users where id=any($1::uuid[])", [customerIds]);
       }
       await admin.query("commit");
     } catch (error) {

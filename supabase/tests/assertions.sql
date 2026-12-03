@@ -193,6 +193,31 @@ begin
      or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_delivery_events' and not tgisinternal) then
     raise exception 'WhatsApp lifecycle triggers are missing';
   end if;
+
+  if to_regclass('public.whatsapp_dispatch_settings') is null
+     or not (select relrowsecurity from pg_class where oid='public.whatsapp_dispatch_settings'::regclass) then
+    raise exception 'WhatsApp dispatch settings must exist with RLS enabled';
+  end if;
+  if has_table_privilege('anon','public.whatsapp_dispatch_settings','SELECT')
+     or has_table_privilege('authenticated','public.whatsapp_dispatch_settings','SELECT')
+     or has_table_privilege('anon','public.whatsapp_dispatch_settings','UPDATE')
+     or has_table_privilege('authenticated','public.whatsapp_dispatch_settings','UPDATE') then
+    raise exception 'Client roles can read or modify WhatsApp dispatch settings';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='whatsapp_event_outbox'
+      and column_name='provider_message_id'
+  ) then
+    raise exception 'WhatsApp provider message id is not persisted';
+  end if;
+  if position('recipient_type' in pg_get_functiondef('public.enqueue_whatsapp_payment_proof()'::regprocedure))=0
+     or position('recipient_type' in pg_get_functiondef('public.enqueue_whatsapp_delivery_event()'::regprocedure))=0 then
+    raise exception 'WhatsApp lifecycle events are not split by recipient';
+  end if;
+  if exists (select 1 from pg_trigger where tgname='whatsapp_queue_order_created' and not tgisinternal) then
+    raise exception 'An unsupported order-created WhatsApp event is still being queued';
+  end if;
   if position('pg_advisory_xact_lock' in lower(pg_get_functiondef('public.enqueue_whatsapp_merchant_ready()'::regprocedure))) = 0 then
     raise exception 'Concurrent merchant-ready notification checks are not serialized';
   end if;

@@ -107,4 +107,19 @@ begin
        'public.enqueue_whatsapp_order_created()'::regprocedure)) = 0 then
     raise exception 'Demo orders are not excluded from WhatsApp outbox';
   end if;
+  if to_regprocedure('public.enqueue_whatsapp_payment_proof()') is null
+     or to_regprocedure('public.enqueue_whatsapp_merchant_ready()') is null
+     or to_regprocedure('public.enqueue_whatsapp_delivery_event()') is null then
+    raise exception 'WhatsApp lifecycle enqueue functions are missing';
+  end if;
+  if position('is_demo' in pg_get_functiondef('public.enqueue_whatsapp_payment_proof()'::regprocedure)) = 0
+     or position('is_demo' in pg_get_functiondef('public.enqueue_whatsapp_merchant_ready()'::regprocedure)) = 0
+     or position('is_demo' in pg_get_functiondef('public.enqueue_whatsapp_delivery_event()'::regprocedure)) = 0 then
+    raise exception 'Demo order suppression is missing from a WhatsApp lifecycle trigger';
+  end if;
+  if not exists (select 1 from pg_trigger where tgname='whatsapp_queue_payment_proof' and not tgisinternal)
+     or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_merchant_ready' and not tgisinternal)
+     or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_delivery_events' and not tgisinternal) then
+    raise exception 'WhatsApp lifecycle triggers are missing';
+  end if;
 end $assert$;

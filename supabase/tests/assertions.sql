@@ -94,6 +94,13 @@ begin
     raise exception 'service_role cannot execute checkout RPC';
   end if;
 
+  if to_regprocedure('public.register_merlo_payment_proof(uuid,text,uuid,text)') is null
+     or not exists (
+       select 1 from information_schema.columns
+       where table_schema='public' and table_name='payment_proofs' and column_name='operation_number'
+     ) then
+    raise exception 'Payment proof operation number is not stored by the database';
+  end if;
   if has_function_privilege('anon','public.register_merlo_payment_proof(uuid,text,uuid,text)','EXECUTE')
      or has_function_privilege('authenticated','public.register_merlo_payment_proof(uuid,text,uuid,text)','EXECUTE')
      or has_function_privilege('anon','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')

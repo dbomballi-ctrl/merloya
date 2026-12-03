@@ -117,7 +117,7 @@ async function loadOrderContext(db: any, event: OutboxEvent) {
   if (itemsError) throw itemsError;
   if (profilesError) throw profilesError;
 
-  const profileMap = new Map((profiles ?? []).map((profile: any) => [profile.id, profile]));
+  const profileMap = new Map<string, any>((profiles ?? []).map((profile: any) => [profile.id, profile]));
   const customer = profileMap.get(order.customer_id);
   const courier = event.payload.courier_id ? profileMap.get(event.payload.courier_id) : null;
   const allMerchantNames = merchantRows.map((row: any) => clean(row.merchant_name_snapshot, profileName(profileMap.get(row.merchant_id), "Comercio")));

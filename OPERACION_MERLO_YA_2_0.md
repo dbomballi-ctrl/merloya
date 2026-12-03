@@ -100,6 +100,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203224000_atomic_delivery_assignment`
 - `20261203224500_atomic_courier_role_changes`
 - `20261203225000_lock_courier_profile_on_assignment`
+- `20261203225500_serialize_payment_status_refresh`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 
@@ -115,6 +116,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 
 - Se agregó una prueba de integración que ejecuta 12 checkouts simultáneos con la misma clave de idempotencia contra PostgreSQL.
 - La prueba exige un solo pedido, un subpedido y un ítem; las otras 11 solicitudes deben recibir el mismo pedido como reintentos seguros.
+- También revisa dos transferencias simultáneamente y exige que el pedido y su subpedido terminen confirmados.
 - La prueba verifica que el checkout demo no cree transferencias ni eventos WhatsApp y limpia sus datos al terminar.
 - La verificación local de migraciones y la nueva prueba transaccional ya habían pasado en CI. La prueba de 12 conexiones quedó incorporada al workflow y está ejecutándose para el último commit.
 
@@ -147,6 +149,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - El cálculo de rutas procesa hasta cinco comercios en paralelo, con timeout de 8 segundos por consulta y máximo de 20 comercios por pedido.
 - El checkout mantiene la RPC transaccional e idempotente; la misma clave y huella devuelve el pedido original.
 - La asignación de repartidores y los cambios de rol se serializan bloqueando el perfil del repartidor; evita asignar entregas a una cuenta que se está deshabilitando al mismo tiempo.
+- La actualización del estado global del pedido se serializa cuando se revisan transferencias distintas en paralelo; evita que dos aprobaciones simultáneas dejen el pedido incorrectamente como pendiente.
 - El outbox usa claves de evento únicas y `FOR UPDATE SKIP LOCKED`; las reservas abandonadas se recuperan después de 10 minutos.
 - CI valida el tipado de las Edge Functions, contratos del checkout, sintaxis del frontend, migraciones locales y pruebas transaccionales del checkout/outbox.
 - **Pendiente:** no existe todavía un worker que envíe automáticamente los eventos por WhatsApp. La función desplegada valida plantillas, pero no envía mensajes. El enlace `wa.me` sigue requiriendo que el usuario toque Enviar.

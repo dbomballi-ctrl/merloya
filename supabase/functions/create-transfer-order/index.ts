@@ -122,29 +122,53 @@ Deno.serve(async (req) => {
       }
     }
 
-    // OSRM calcula recorrido vial. Para producción de alto tráfico, configurar un proveedor con SLA.
+    // Limit route-provider fan-out and bound each request so one slow route cannot
+    // hold a checkout open indefinitely. Up to five merchants are routed concurrently.
     const routeBase = (Deno.env.get("ROUTING_BASE_URL") ?? "https://router.project-osrm.org").replace(/\/$/, "");
+    if (grouped.size > 20) {
+      return json({ error: "Un pedido puede incluir productos de hasta 20 comercios. Dividí el carrito para continuar." }, 400);
+    }
+    const merchantEntries = [...grouped.entries()];
     const calculated: Array<any> = [];
     let subtotalTotal = 0, shippingTotal = 0;
-    for (const [merchantId, lines] of grouped.entries()) {
-      const { merchant, bank } = merchantData.get(merchantId);
-      let km = 0;
-      let tier: any = null;
-      let shipping = 0;
-      if (fulfillmentType === "delivery") {
-        const routeUrl = `${routeBase}/route/v1/driving/${Number(merchant.longitude)},${Number(merchant.latitude)};${lon},${lat}?overview=false`;
-        const routeResponse = await fetch(routeUrl);
-        if (!routeResponse.ok) return json({ error: "No se pudo calcular el recorrido de uno de los comercios." }, 502);
-        const route = await routeResponse.json();
-        if (route.code !== "Ok" || !route.routes?.[0]) return json({ error: `No hay recorrido disponible desde ${merchant.nombre}.` }, 422);
-        km = Number(route.routes[0].distance) / 1000;
-        tier = rates.find(r => km >= Number(r.min_km) && (r.max_km === null || km <= Number(r.max_km)));
-        if (!tier) return json({ error: `No hay tarifa configurada para ${km.toFixed(1)} km.` }, 409);
-        shipping = Number(tier.fee);
+    for (let offset = 0; offset < merchantEntries.length; offset += 5) {
+      const batch = await Promise.all(merchantEntries.slice(offset, offset + 5).map(async ([merchantId, lines]) => {
+        const { merchant, bank } = merchantData.get(merchantId);
+        let km = 0;
+        let tier: any = null;
+        let shipping = 0;
+        if (fulfillmentType === "delivery") {
+          const routeUrl = `${routeBase}/route/v1/driving/${Number(merchant.longitude)},${Number(merchant.latitude)};${lon},${lat}?overview=false`;
+          try {
+            const routeResponse = await fetch(routeUrl, { signal: AbortSignal.timeout(8000) });
+            if (!routeResponse.ok) {
+              return { error: "El servicio de rutas no está disponible. Intentá nuevamente en unos minutos.", status: 502 };
+            }
+            const route = await routeResponse.json();
+            if (route.code !== "Ok" || !route.routes?.[0]) {
+              return { error: `No hay recorrido disponible desde ${merchant.nombre}.`, status: 422 };
+            }
+            km = Number(route.routes[0].distance) / 1000;
+            if (!Number.isFinite(km) || km < 0) {
+              return { error: `El servicio de rutas devolvió una distancia inválida para ${merchant.nombre}.`, status: 502 };
+            }
+            tier = rates.find(r => km >= Number(r.min_km) && (r.max_km === null || km <= Number(r.max_km)));
+            if (!tier) return { error: `No hay tarifa configurada para ${km.toFixed(1)} km.`, status: 409 };
+            shipping = Number(tier.fee);
+          } catch {
+            return { error: "El servicio de rutas no respondió dentro de 8 segundos. Intentá nuevamente.", status: 504 };
+          }
+        }
+        const subtotal = lines.reduce((sum, x) => sum + Number(x.product.precio) * x.quantity, 0);
+        return { merchantId, merchant, bank, lines, subtotal, km, tier, shipping };
+      }));
+      const failed = batch.find(part => part.error);
+      if (failed) return json({ error: failed.error }, failed.status);
+      for (const part of batch) {
+        calculated.push(part);
+        subtotalTotal += part.subtotal;
+        shippingTotal += part.shipping;
       }
-      const subtotal = lines.reduce((sum, x) => sum + Number(x.product.precio) * x.quantity, 0);
-      subtotalTotal += subtotal; shippingTotal += shipping;
-      calculated.push({ merchantId, merchant, bank, lines, subtotal, km, tier, shipping });
     }
 
     const total = subtotalTotal + shippingTotal;

@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: customer } = await db.from("profiles").select("id,role").eq("id", user.id).maybeSingle();
-    if (!customer || customer.role !== "usuario") return json({ error: "La cuenta debe ser de cliente." }, 403);
+    if (!customer || !["usuario", "admin"].includes(customer.role)) return json({ error: "La cuenta debe ser de cliente o administrador." }, 403);
 
     const productIds = [...new Set(items.map(x => x.product_id))];
     const { data: products, error: productError } = await db.from("products")
@@ -71,6 +71,7 @@ Deno.serve(async (req) => {
       grouped.set(product.comercio_id, group);
     }
 
+    const allProductsAreDemo = products.every(p => p.is_demo === true);
     let rates: any[] = [];
     let platformAccount: any = null;
     if (fulfillmentType === "delivery") {
@@ -79,12 +80,6 @@ Deno.serve(async (req) => {
       if (rateError || !data?.length) return json({ error: "Merlo Ya todavía no configuró las tarifas de envío." }, 409);
       rates = data;
 
-      const { data: account } = await db.from("platform_settings")
-        .select("account_holder,bank_name,cbu,alias").eq("id", true).maybeSingle();
-      if (!account || (!account.cbu && !account.alias)) {
-        return json({ error: "Merlo Ya todavía no configuró su cuenta bancaria." }, 409);
-      }
-      platformAccount = account;
     }
 
     const merchantData = new Map<string, any>();
@@ -105,13 +100,27 @@ Deno.serve(async (req) => {
       if (fulfillmentType === "pickup" && !String(merchant.domicilio ?? "").trim()) {
         return json({ error: `El comercio ${merchant.nombre} todavía no informó dónde retirar.` }, 409);
       }
-      if (!bank || (!bank.cbu && !bank.alias)) {
-        return json({ error: `El comercio ${merchant.nombre} todavía no configuró su cuenta para transferencias.` }, 409);
-      }
       merchantData.set(merchantId, { merchant, bank });
     }
 
-    const demoMode = products.every(p => p.is_demo === true) && [...merchantData.values()].every(x => x.merchant.is_demo === true);
+    // Demo orders must be composed exclusively of demo products and demo merchants.
+    // Only then may they bypass real payout-account configuration.
+    const demoMode = allProductsAreDemo && [...merchantData.values()].every(x => x.merchant.is_demo === true);
+    if (!demoMode) {
+      for (const { merchant, bank } of merchantData.values()) {
+        if (!bank || (!bank.cbu && !bank.alias)) {
+          return json({ error: `El comercio ${merchant.nombre} todavía no configuró su cuenta para transferencias.` }, 409);
+        }
+      }
+      if (fulfillmentType === "delivery") {
+        const { data: account } = await db.from("platform_settings")
+          .select("account_holder,bank_name,cbu,alias").eq("id", true).maybeSingle();
+        if (!account || (!account.cbu && !account.alias)) {
+          return json({ error: "Merlo Ya todavía no configuró su cuenta bancaria." }, 409);
+        }
+        platformAccount = account;
+      }
+    }
 
     // OSRM calcula recorrido vial. Para producción de alto tráfico, configurar un proveedor con SLA.
     const routeBase = (Deno.env.get("ROUTING_BASE_URL") ?? "https://router.project-osrm.org").replace(/\/$/, "");

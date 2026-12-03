@@ -1,6 +1,21 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":Deno.env.get("APP_ORIGIN")??"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+function scheduleWhatsAppDispatch() {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  if (!serviceKey || !url) return;
+  const task = fetch(`${url}/functions/v1/whatsapp-outbox-worker`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "process", limit: 10 }),
+    signal: AbortSignal.timeout(60000),
+  }).then(async (response) => {
+    if (!response.ok) console.error("WhatsApp outbox worker returned", response.status);
+  }).catch((error) => console.error("WhatsApp outbox dispatch failed", error));
+  EdgeRuntime.waitUntil(task);
+}
 Deno.serve(async(req)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"Method not allowed"},405);
@@ -33,6 +48,7 @@ Deno.serve(async(req)=>{
       if(next==="delivered"&&parent.fulfillment_type!=="pickup")return json({error:"Las entregas a domicilio las finaliza el repartidor asignado."},409);
       const {data:updated,error}=await db.from("merchant_orders").update({status:next}).eq("id",id).eq("status",row.status).select("id,status").maybeSingle();
       if(error)throw error;if(!updated)return json({error:"El pedido cambió de estado. Actualizá la pantalla."},409);
+      if(next==="dispatched")scheduleWhatsAppDispatch();
       return json({success:true,merchant_order:updated});
     }
     return json({error:"Acción desconocida."},400);

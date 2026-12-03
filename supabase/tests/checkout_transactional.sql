@@ -156,8 +156,9 @@ begin
   where id=v_proof_id and operation_number='CI-OP-123';
   if v_count <> 1 then raise exception 'Payment operation number was not persisted'; end if;
 
-  update public.merchant_orders set status='dispatched'
-  where id=v_real_merchant_order_id;
+  update public.merchant_orders set status='confirmed' where id=v_real_merchant_order_id;
+  update public.merchant_orders set status='preparing' where id=v_real_merchant_order_id;
+  update public.merchant_orders set status='dispatched' where id=v_real_merchant_order_id;
   select count(*) into v_count from public.whatsapp_event_outbox
   where order_id=v_real_order_id and event_type='all_merchants_ready'
     and payload->>'recipient_type'='admin';

@@ -252,7 +252,9 @@ async function loadTemplates(token: string) {
   if (!response.ok) throw new Error(data?.error?.message ?? "No se pudieron consultar las plantillas de Meta.");
   const map = new Map<string, any>();
   for (const template of data.data ?? []) {
-    if (template.status === "APPROVED") map.set(template.name, template);
+    if (template.status !== "APPROVED") continue;
+    const current = map.get(template.name);
+    if (!current || template.language === "es_AR") map.set(template.name, template);
   }
   return map;
 }

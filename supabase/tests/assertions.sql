@@ -1,4 +1,4 @@
--- Structural/security smoke tests for the eight Merlo Ya 2.0 migrations.
+-- Structural/security smoke tests for the Merlo Ya 2.0 schema and transactional backend.
 do $assert$
 declare
   v_constraint text;
@@ -80,6 +80,42 @@ begin
   if not has_function_privilege('service_role',
        'public.create_merlo_transfer_order(uuid,text,jsonb,jsonb,jsonb,jsonb)','EXECUTE') then
     raise exception 'service_role cannot execute checkout RPC';
+  end if;
+
+  if has_function_privilege('anon','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
+     or has_function_privilege('anon','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
+     or has_function_privilege('anon','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE') then
+    raise exception 'Untrusted roles can execute privileged payment or delivery RPCs';
+  end if;
+  if not has_function_privilege('service_role','public.register_merlo_payment_proof(uuid,text,uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.review_merlo_transfer_payment(uuid,text,text,uuid)','EXECUTE')
+     or not has_function_privilege('service_role','public.assign_merlo_delivery_atomic(uuid,uuid,uuid)','EXECUTE') then
+    raise exception 'service_role is missing payment or delivery RPC execution grants';
+  end if;
+
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'
+      and c.relname in ('profiles','orders','merchant_orders','order_items',
+        'transfer_payments','payment_proofs','delivery_assignments',
+        'merchant_payment_accounts','platform_settings','whatsapp_event_outbox',
+        '_backup_orders','_backup_merchant_orders')
+      and not c.relrowsecurity
+  ) then
+    raise exception 'A sensitive commerce table is missing RLS';
+  end if;
+  if has_table_privilege('anon','public._backup_orders','SELECT')
+     or has_table_privilege('authenticated','public._backup_orders','SELECT')
+     or has_table_privilege('anon','public._backup_merchant_orders','SELECT')
+     or has_table_privilege('authenticated','public._backup_merchant_orders','SELECT') then
+    raise exception 'Backup transaction tables are readable by client roles';
+  end if;
+  if has_table_privilege('anon','public.platform_settings','UPDATE')
+     or has_table_privilege('authenticated','public.platform_settings','UPDATE') then
+    raise exception 'Client roles can modify platform payout settings';
   end if;
 
   if not exists (

@@ -5,6 +5,7 @@ on:
     branches: [main, merlo-ya-2.0-frontend-rebuild]
     paths:
       - "supabase/functions/**"
+      - "supabase/config.toml"
       - "supabase/tests/checkout_source_contract.py"
       - "index.html"
       - ".github/workflows/supabase-functions.yml"

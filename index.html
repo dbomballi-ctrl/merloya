@@ -297,7 +297,7 @@ async function renderCustomerOrderHistory(userId){
       (o.is_demo?'<p class="notice">Pedido de prueba: no realizar transferencias.</p>':(payments||[]).filter(p=>p.order_id===o.id).map(p=>
         '<div class="cart-line" style="display:block"><b>'+(p.payee_type==='merchant'?'Comercio':'Envío · Merlo Ya')+' · '+money(Number(p.amount))+'</b>'+
         '<p class="muted">'+esc(labels[p.status]||p.status)+'</p><p class="muted">'+esc(p.destination_snapshot?.bank_name||'')+' · '+esc(p.destination_snapshot?.account_holder||'')+'<br>CBU: '+esc(p.destination_snapshot?.cbu||'—')+'<br>Alias: '+esc(p.destination_snapshot?.alias||'—')+'</p>'+
-        (['awaiting_transfer','rejected'].includes(p.status)?'<label class="muted" for="proof-'+esc(p.id)+'">Adjuntar comprobante (JPG, PNG o PDF; máximo 5 MB)</label><input id="proof-'+esc(p.id)+'" type="file" accept="image/jpeg,image/png,application/pdf" style="width:100%;margin:7px 0"><button class="pill" data-proof="'+esc(p.id)+'" type="button">Subir comprobante</button><span id="proof-status-'+esc(p.id)+'" class="notice"></span>':'')+'</div>'
+        (['awaiting_transfer','rejected'].includes(p.status)?'<label class="muted" for="proof-'+esc(p.id)+'">Adjuntar comprobante (JPG, PNG o PDF; máximo 5 MB)</label><input id="proof-'+esc(p.id)+'" type="file" accept="image/jpeg,image/png,application/pdf" style="width:100%;margin:7px 0"><label class="muted" for="operation-number-'+esc(p.id)+'">Número de operación (opcional)</label><input id="operation-number-'+esc(p.id)+'" maxlength="100" placeholder="Número que figura en la transferencia" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin:6px 0"><button class="pill" data-proof="'+esc(p.id)+'" type="button">Subir comprobante</button><span id="proof-status-'+esc(p.id)+'" class="notice"></span>':'')+'</div>'
       ).join(''))+'</article>'
     ).join('')+'</section>';
   }catch(error){
@@ -823,7 +823,7 @@ function renderOrderReceipt(data){
   document.getElementById('cartBottom').innerHTML='<button class="primary" type="button" onclick="closeCart()">Cerrar</button>';
 }
 async function uploadPaymentProof(paymentId,button){
-  const db=window.merloDb, input=document.getElementById('proof-'+paymentId), note=document.getElementById('proof-status-'+paymentId);
+  const db=window.merloDb, input=document.getElementById('proof-'+paymentId), operationInput=document.getElementById('operation-number-'+paymentId), note=document.getElementById('proof-status-'+paymentId);
   const file=input?.files?.[0];
   if(!db||!file){if(note)note.textContent='Seleccioná un archivo antes de continuar.';return}
   const allowed=['image/jpeg','image/png','application/pdf'];
@@ -840,11 +840,11 @@ async function uploadPaymentProof(paymentId,button){
       if(uploadError)throw uploadError;
       button.dataset.storagePath=storagePath;
     }
-    const {data,error:fnError}=await db.functions.invoke('submit-transfer-proof',{body:{payment_id:paymentId,storage_path:storagePath}});
+    const {data,error:fnError}=await db.functions.invoke('submit-transfer-proof',{body:{payment_id:paymentId,storage_path:storagePath,operation_number:operationInput?.value.trim()||null}});
     if(fnError)throw fnError;
     if(!data?.success)throw new Error(data?.error||'No se pudo registrar el comprobante.');
     note.textContent='Comprobante recibido. Pendiente de revisión.';
-    input.disabled=true;button.disabled=true;button.textContent='Comprobante enviado';delete button.dataset.storagePath;
+    input.disabled=true;if(operationInput)operationInput.disabled=true;button.disabled=true;button.textContent='Comprobante enviado';delete button.dataset.storagePath;
   }catch(e){
     // Keep the uploaded file and reuse its path on retry: the server may have committed
     // the proof even if the response was lost in transit.

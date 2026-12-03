@@ -39,22 +39,25 @@ Deno.serve(async (req) => {
     const { data: target, error: targetError } = await db.from("profiles").select("id,role").eq("id", targetId).single();
     if (targetError || !target) return json({ error: "No se encontró la cuenta." }, 404);
 
-    if (body.action === "promote") {
-      if (target.role !== "usuario") return json({ error: "Solo se pueden habilitar cuentas de cliente." }, 409);
-      const { error } = await db.from("profiles").update({ role: "repartidor" }).eq("id", targetId).eq("role", "usuario");
-      if (error) throw error;
-      return json({ success: true, role: "repartidor" });
-    }
-
-    if (body.action === "demote") {
-      if (target.role !== "repartidor") return json({ error: "La cuenta no es repartidor." }, 409);
-      const { data: active, error: assignmentError } = await db.from("delivery_assignments")
-        .select("id").eq("courier_id", targetId).in("status", ["assigned", "picked_up"]).limit(1);
-      if (assignmentError) throw assignmentError;
-      if (active?.length) return json({ error: "No se puede deshabilitar: tiene entregas activas." }, 409);
-      const { error } = await db.from("profiles").update({ role: "usuario" }).eq("id", targetId).eq("role", "repartidor");
-      if (error) throw error;
-      return json({ success: true, role: "usuario" });
+    if (body.action === "promote" || body.action === "demote") {
+      const { data, error } = await db.rpc("manage_merlo_courier_role_atomic", {
+        p_user_id: targetId,
+        p_action: body.action,
+        p_actor_id: user.id,
+      });
+      if (error) {
+        if (error.message?.includes("COURIER_ROLE_CONFLICT")) {
+          return json({ error: "El perfil cambió de rol. Actualizá la lista e intentá nuevamente." }, 409);
+        }
+        if (error.message?.includes("COURIER_HAS_ACTIVE_ASSIGNMENTS")) {
+          return json({ error: "No se puede deshabilitar: tiene entregas activas." }, 409);
+        }
+        if (error.message?.includes("COURIER_ROLE_FORBIDDEN")) {
+          return json({ error: "Solo administración puede modificar repartidores." }, 403);
+        }
+        throw error;
+      }
+      return json({ success: true, role: data?.role, user_id: data?.user_id });
     }
 
     return json({ error: "Acción desconocida." }, 400);

@@ -51,6 +51,19 @@ missing_whatsapp = [label for label, needle in whatsapp_required.items() if need
 if missing_whatsapp:
     raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
 
+worker = Path("supabase/functions/whatsapp-outbox-worker/index.ts").read_text(encoding="utf-8")
+worker_required = {
+    "WhatsApp worker accepts only admin or service-role calls": "const isServiceRole = authorization ===",
+    "WhatsApp test mode defaults to enabled": "const testMode = settings?.test_mode !== false",
+    "WhatsApp test mode enforces the explicit recipient allowlist": "if (testMode && !allowlist.has(phone))",
+    "WhatsApp worker checks Meta-approved templates": 'template.status === "APPROVED"',
+    "WhatsApp worker validates template variable counts": "assertTemplateParameters(template, templateName, parameters)",
+    "WhatsApp worker persists Meta message IDs": "provider_message_id: messageId",
+}
+missing_worker = [label for label, needle in worker_required.items() if needle not in worker]
+if missing_worker:
+    raise SystemExit("WhatsApp worker safety contract failed: " + "; ".join(missing_worker))
+
 proof = Path("supabase/functions/submit-transfer-proof/index.ts").read_text(encoding="utf-8")
 if "p_operation_number: operationNumber || null" not in proof:
     raise SystemExit("Payment proof operation number must be persisted by the server")

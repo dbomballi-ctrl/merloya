@@ -51,6 +51,12 @@ missing_whatsapp = [label for label, needle in whatsapp_required.items() if need
 if missing_whatsapp:
     raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
 
+tracking = Path("supabase/functions/get-order-tracking/index.ts").read_text(encoding="utf-8")
+if ".eq(\"customer_id\", userData.user.id)" not in tracking:
+    raise SystemExit("Order tracking must enforce customer ownership")
+if "get-order-tracking" not in frontend or "window.merloPendingOrderCode=match[1].toUpperCase()" not in frontend:
+    raise SystemExit("WhatsApp order tracking links must open the authenticated tracking view")
+
 worker = Path("supabase/functions/whatsapp-outbox-worker/index.ts").read_text(encoding="utf-8")
 worker_required = {
     "WhatsApp worker accepts only admin or service-role calls": "const isServiceRole = authorization ===",

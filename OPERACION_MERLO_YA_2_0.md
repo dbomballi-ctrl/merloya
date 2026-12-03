@@ -131,6 +131,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - La prueba exige un solo pedido, un subpedido y un ítem; las otras 11 solicitudes deben recibir el mismo pedido como reintentos seguros.
 - También revisa dos transferencias simultáneamente y exige que el pedido y su subpedido terminen confirmados.
 - Mantiene dos revisiones de pago abiertas a la vez y fuerza la contención de bloqueos para detectar estados finales obsoletos.
+- Ejecuta 12 checkouts independientes en paralelo con 12 cuentas cliente distintas, además de 12 reintentos idempotentes simultáneos; verifica que cada pedido conserve sus subpedidos e ítems sin duplicados.
 - Ejecuta 12 workers concurrentes sobre la cola WhatsApp y exige que cada uno reclame un evento distinto; además prueba recuperación de leases abandonados.
 - Verifica los siete eventos de WhatsApp del ciclo de prueba: comprobante, comercios listos, repartidor asignado, retiro y entrega a cliente/comercio.
 - La prueba verifica que el checkout demo no cree transferencias ni eventos WhatsApp y limpia sus datos al terminar.

@@ -343,7 +343,8 @@ async function renderAccount(user){
         '<label class="muted">CBU</label><input id="platformCbu" value="'+esc(platform?.cbu||'')+'" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;margin:5px 0 10px">'+
         '<button class="primary" type="button" onclick="savePlatformAccount()">Guardar cuenta de Merlo Ya</button></section>'+
         '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><h3>Tarifas de delivery</h3><div id="deliveryRates">'+(rates||[]).filter(x=>x.active).map(x=>'<div data-rate-row data-rate-id="'+esc(x.id)+'" style="border-bottom:1px solid var(--line);padding:10px 0"><label class="muted">Nombre del tramo</label><input data-rate-label value="'+esc(x.label)+'" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:4px 0"><div style="display:flex;gap:7px"><input data-rate-min type="number" min="0" step="0.01" value="'+esc(x.min_km)+'" placeholder="Desde km" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-max type="number" min="0" step="0.01" value="'+esc(x.max_km??'')+'" placeholder="Hasta km (vacío = sin límite)" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-fee type="number" min="0" step="0.01" value="'+esc(x.fee)+'" placeholder="Importe ARS" style="width:34%;padding:9px;border:1px solid var(--line);border-radius:8px"></div><button class="pill" type="button" onclick="this.closest(\'[data-rate-row]\').remove()">Quitar tramo</button></div>').join('')+'</div>'+
-        '<button class="pill" type="button" onclick="addDeliveryRateRow()">Agregar tramo</button><button class="primary" style="margin-top:8px" type="button" onclick="saveDeliveryRates()">Guardar tarifas</button><p id="adminSettingsNote" class="notice">Los importes se expresan en ARS. Los tramos no pueden superponerse.</p></section>';
+        '<button class="pill" type="button" onclick="addDeliveryRateRow()">Agregar tramo</button><button class="primary" style="margin-top:8px" type="button" onclick="saveDeliveryRates()">Guardar tarifas</button><p id="adminSettingsNote" class="notice">Los importes se expresan en ARS. Los tramos no pueden superponerse.</p></section>'+
+        '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><h3>WhatsApp Business</h3><p class="notice">Verificación de las plantillas aprobadas en Meta. Esta acción no envía mensajes.</p><button class="primary" type="button" onclick="validateWhatsAppTemplates(this)">Validar plantillas</button><div id="whatsappTemplateStatus" class="notice" aria-live="polite"></div></section>';
     }
     if(profile.role==='comercio'){
       const [{data:account},{data:location}]=await Promise.all([
@@ -714,6 +715,32 @@ function addDeliveryRateRow(){
   row.innerHTML='<label class="muted">Nombre del tramo</label><input data-rate-label placeholder="Ej. Hasta 5 km" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:4px 0"><div style="display:flex;gap:7px"><input data-rate-min type="number" min="0" step="0.01" placeholder="Desde km" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-max type="number" min="0" step="0.01" placeholder="Hasta km (vacío = sin límite)" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-fee type="number" min="0" step="0.01" placeholder="Importe ARS" style="width:34%;padding:9px;border:1px solid var(--line);border-radius:8px"></div><button class="pill" type="button" onclick="this.closest(\'[data-rate-row]\').remove()">Quitar tramo</button>';
   container.appendChild(row);
 }
+async function validateWhatsAppTemplates(button){
+  const output=document.getElementById('whatsappTemplateStatus');
+  if(!output)return;
+  button.disabled=true;button.textContent='Consultando Meta…';
+  output.textContent='Consultando estado y estructura de las plantillas…';
+  try{
+    const {data,error}=await window.merloDb.functions.invoke('notify-order-whatsapp',{body:{action:'validate_templates'}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||'Meta no pudo validar las plantillas.');
+    const rows=(data.templates||[]).map(t=>{
+      const parts=(t.components||[]).map(c=>{
+        const count=((c.text||'').match(/\\{\\{\\d+\\}\\}/g)||[]).length;
+        return esc(c.type||'COMPONENTE')+(count?' · '+count+' variable(s)':'');
+      }).join(' / ');
+      return '<li><b>'+esc(t.name)+'</b> · '+esc(t.status)+' · '+esc(t.language)+(parts?' <span class="muted">('+parts+')</span>':'')+'</li>';
+    }).join('');
+    output.innerHTML='<p>'+data.found_count+'/'+data.expected_count+' plantillas encontradas.</p>'+
+      (data.missing?.length?'<p class="notice">Faltan: '+data.missing.map(esc).join(', ')+'</p>':'<p class="notice">Todas las plantillas esperadas están presentes.</p>')+
+      (rows?'<ul>'+rows+'</ul>':'');
+  }catch(error){
+    output.textContent=error?.message||'No se pudo validar WhatsApp.';
+  }finally{
+    button.disabled=false;button.textContent='Validar plantillas';
+  }
+}
+
 async function savePlatformAccount(){
   const body={action:'save_account',account_holder:document.getElementById('platformHolder').value.trim(),bank_name:document.getElementById('platformBank').value.trim(),alias:document.getElementById('platformAlias').value.trim(),cbu:document.getElementById('platformCbu').value.trim()};
   const note=document.getElementById('adminSettingsNote')||document.getElementById('cartLines');

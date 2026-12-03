@@ -110,6 +110,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203231000_transactional_foreign_key_indexes`
 - `20261203232000_payment_proof_operation_number`
 - `20261203232500_whatsapp_recipient_specific_events`
+- `20261203233000_public_order_tracking_code`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 

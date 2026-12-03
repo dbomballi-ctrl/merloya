@@ -112,6 +112,17 @@ El repositorio conserva además `202611080002_transferencias_multiproveedor.sql`
 8. Completar una prueba end-to-end autenticada para delivery y pickup, incluyendo carga y revisión de comprobantes.
 9. No fusionar el PR ni promover a producción hasta completar lo anterior.
 
+## Robustez y validaciones añadidas (2026-12-03)
+
+- El checkout admite perfiles `usuario` y `admin` como compradores.
+- El modo demo solo omite cuentas de cobro cuando todos los productos y todos los comercios del pedido están marcados como demo.
+- Los pedidos demo no generan obligaciones de transferencia ni eventos de WhatsApp.
+- El cálculo de rutas procesa hasta cinco comercios en paralelo, con timeout de 8 segundos por consulta y máximo de 20 comercios por pedido.
+- El checkout mantiene la RPC transaccional e idempotente; la misma clave y huella devuelve el pedido original.
+- El outbox usa claves de evento únicas y `FOR UPDATE SKIP LOCKED`; las reservas abandonadas se recuperan después de 10 minutos.
+- CI valida el tipado de las Edge Functions, contratos del checkout, sintaxis del frontend, migraciones locales y pruebas transaccionales del checkout/outbox.
+- **Pendiente:** no existe todavía un worker que envíe automáticamente los eventos por WhatsApp. La función desplegada valida plantillas, pero no envía mensajes. El enlace `wa.me` sigue requiriendo que el usuario toque Enviar.
+
 ## Datos de demostración y límites
 
 - El catálogo conectado contiene un comercio demo y seis productos demo.

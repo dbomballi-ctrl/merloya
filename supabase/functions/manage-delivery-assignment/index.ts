@@ -1,3 +1,4 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -7,6 +8,25 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+function scheduleWhatsAppDispatch() {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  if (!serviceKey || !url) return;
+  const task = fetch(`${url}/functions/v1/whatsapp-outbox-worker`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${serviceKey}`,
+      apikey: serviceKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action: "process", limit: 10 }),
+    signal: AbortSignal.timeout(15000),
+  }).then(async (response) => {
+    if (!response.ok) console.error("WhatsApp outbox worker returned", response.status);
+  }).catch((error) => console.error("WhatsApp outbox dispatch failed", error));
+  EdgeRuntime.waitUntil(task);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -31,32 +51,24 @@ Deno.serve(async (req) => {
       const courierId = String(body.courier_id ?? "");
       if (!orderId || !courierId) return json({ error: "Falta el pedido o el repartidor." }, 400);
 
-      const [{ data: order, error: orderError }, { data: courier, error: courierError }] = await Promise.all([
-        db.from("orders").select("id,status,fulfillment_type").eq("id", orderId).single(),
-        db.from("profiles").select("id,role").eq("id", courierId).single(),
-      ]);
-      if (orderError || !order) return json({ error: "Pedido inexistente." }, 404);
-      if (order.status !== "confirmed") return json({ error: "Solo se pueden asignar pedidos con todos los pagos confirmados." }, 409);
-      if (order.fulfillment_type !== "delivery") return json({ error: "Los pedidos con retiro en comercio no requieren repartidor." }, 409);
-      const { data: merchantOrders, error: merchantOrdersError } = await db.from("merchant_orders")
-        .select("id,status").eq("order_id", orderId);
-      if (merchantOrdersError) throw merchantOrdersError;
-      if (!merchantOrders?.length || merchantOrders.some(x => x.status !== "dispatched")) {
-        return json({ error: "Todos los comercios deben marcar sus pedidos como listos para reparto antes de asignar un repartidor." }, 409);
+      const { data: assignment, error } = await db.rpc("assign_merlo_delivery_atomic", {
+        p_order_id: orderId,
+        p_courier_id: courierId,
+        p_actor_id: user.id,
+      });
+      if (error) {
+        if (error.message?.includes("ORDER_NOT_FOUND")) return json({ error: "Pedido inexistente." }, 404);
+        if (error.message?.includes("ASSIGNMENT_FORBIDDEN")) return json({ error: "Solo administración puede asignar repartidores." }, 403);
+        if (error.message?.includes("ORDER_NOT_ASSIGNABLE")) return json({ error: "El pedido no está disponible para asignación." }, 409);
+        if (error.message?.includes("COURIER_NOT_ELIGIBLE")) return json({ error: "La cuenta seleccionada no es un repartidor habilitado." }, 400);
+        if (error.message?.includes("MERCHANTS_NOT_READY")) return json({ error: "Todos los comercios deben marcar sus pedidos como listos para reparto." }, 409);
+        if (error.message?.includes("DELIVERY_ALREADY_STARTED")) return json({ error: "El pedido ya fue retirado o entregado y no puede reasignarse." }, 409);
+        if (error.message?.includes("DELIVERY_ALREADY_ASSIGNED")) return json({ error: "El pedido ya tiene otro repartidor asignado." }, 409);
+        throw error;
       }
-      if (courierError || courier?.role !== "repartidor") return json({ error: "La cuenta seleccionada no es un repartidor habilitado." }, 400);
-
-      const { data: existing } = await db.from("delivery_assignments").select("id,status").eq("order_id", orderId).maybeSingle();
-      if (existing && ["picked_up", "delivered"].includes(existing.status)) {
-        return json({ error: "El pedido ya fue retirado o entregado y no puede reasignarse." }, 409);
-      }
-      const { data: assignment, error } = await db.from("delivery_assignments").upsert({
-        order_id: orderId, courier_id: courierId, assigned_by: user.id,
-        status: "assigned", assigned_at: new Date().toISOString(),
-        picked_up_at: null, delivered_at: null,
-      }, { onConflict: "order_id" }).select("id,order_id,courier_id,status,assigned_at").single();
-      if (error) throw error;
+      scheduleWhatsAppDispatch();
       return json({ success: true, assignment });
+
     }
 
     if (body.action === "update_status") {
@@ -82,6 +94,7 @@ Deno.serve(async (req) => {
           .update({ status: "delivered" }).eq("order_id", orderId).eq("status", "dispatched");
         if (merchantOrderError) throw merchantOrderError;
       }
+      scheduleWhatsAppDispatch();
       return json({ success: true, assignment: updated });
     }
 

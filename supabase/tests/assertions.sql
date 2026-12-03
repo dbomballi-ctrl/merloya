@@ -122,4 +122,7 @@ begin
      or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_delivery_events' and not tgisinternal) then
     raise exception 'WhatsApp lifecycle triggers are missing';
   end if;
+  if position('for update' in lower(pg_get_functiondef('public.enqueue_whatsapp_merchant_ready()'::regprocedure))) = 0 then
+    raise exception 'Concurrent merchant-ready notification checks are not serialized';
+  end if;
 end $assert$;

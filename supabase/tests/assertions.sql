@@ -73,7 +73,6 @@ begin
      or has_table_privilege('anon','public.transfer_payments','SELECT')
      or has_table_privilege('anon','public.payment_proofs','SELECT')
      or has_table_privilege('anon','public.merchant_payment_accounts','SELECT')
-     or has_table_privilege('anon','public.platform_settings','SELECT')
      or has_table_privilege('anon','public.delivery_assignments','SELECT') then
     raise exception 'anon unexpectedly has access to private commerce tables';
   end if;

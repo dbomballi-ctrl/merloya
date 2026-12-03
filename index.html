@@ -991,7 +991,7 @@ render();updateCart();
 </script>
 <script>
 (() => {
-  const match=window.location.pathname.match(/^\\/pedido\\/(MY-[A-F0-9]{8})\\/?$/i);
+  const match=window.location.pathname.match(/^\/pedido\/(MY-[A-F0-9]{8})\/?$/i);
   if(!match)return;
   window.merloPendingOrderCode=match[1].toUpperCase();
   const openTracking=()=>{if(typeof showAccount==="function")showAccount();};

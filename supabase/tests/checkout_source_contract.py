@@ -67,7 +67,7 @@ worker_required = {
     "WhatsApp worker accepts only admin or service-role calls": "const isServiceRole = authorization ===",
     "WhatsApp test mode defaults to enabled": "const testMode = settings?.test_mode !== false",
     "WhatsApp test mode enforces the explicit recipient allowlist": "if (testMode && !allowlist.has(phone))",
-    "WhatsApp worker checks Meta-approved templates": 'template.status === "APPROVED"',
+    "WhatsApp worker checks Meta-approved templates": 'template.status !== "APPROVED"',
     "WhatsApp worker validates template variable counts": "assertTemplateParameters(template, templateName, parameters)",
     "WhatsApp worker persists Meta message IDs": "provider_message_id: messageId",
 }

@@ -43,6 +43,10 @@ jobs:
           import subprocess
 
           html = Path("index.html").read_text(encoding="utf-8")
+          if '<link rel="canonical" href="https://merloya.com/">' not in html:
+              raise SystemExit("index.html must declare https://merloya.com/ as its canonical URL")
+          if '<meta property="og:url" content="https://merloya.com/">' not in html:
+              raise SystemExit("index.html Open Graph URL must use merloya.com")
           scripts = re.findall(r'<script\b(?![^>]*\bsrc\s*=)[^>]*>(.*?)</script\s*>', html, re.I | re.S)
           if not scripts:
               raise SystemExit("No inline JavaScript found in index.html")

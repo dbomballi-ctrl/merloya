@@ -38,4 +38,15 @@ missing_frontend = [label for label, needle in frontend_required.items() if need
 if missing_frontend:
     raise SystemExit("Frontend operations contract failed: " + "; ".join(missing_frontend))
 
-print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts.")
+whatsapp = Path("supabase/functions/notify-order-whatsapp/index.ts").read_text(encoding="utf-8")
+whatsapp_required = {
+    "WhatsApp template validation requires admin role": 'profile?.role !== "admin"',
+    "WhatsApp function supports browser preflight": 'if (req.method === "OPTIONS")',
+    "WhatsApp message sending remains disabled": "Message sending remains disabled.",
+    "Meta template lookup has a timeout": "AbortSignal.timeout(10000)",
+}
+missing_whatsapp = [label for label, needle in whatsapp_required.items() if needle not in whatsapp]
+if missing_whatsapp:
+    raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
+
+print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts and {len(whatsapp_required)} WhatsApp safety contracts.")

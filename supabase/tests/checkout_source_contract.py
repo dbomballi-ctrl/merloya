@@ -24,4 +24,15 @@ if min(bank_guard, merchant_bank_check, platform_bank_check) < 0:
 if merchant_bank_check < bank_guard or platform_bank_check < bank_guard:
     raise SystemExit("Real payout account checks must remain inside the non-demo guard")
 
-print(f"Validated {len(required)} checkout security/behavior contracts.")
+frontend = Path("index.html").read_text(encoding="utf-8")
+frontend_required = {
+    "admin users can see their own purchase history": "renderCustomerOrderHistory(user.id)",
+    "admin purchase proof uploads are wired": "document.querySelectorAll('[data-proof]').forEach",
+    "admin delivery assignment panel is rendered": "if(profile.role==='admin')await renderAdminDeliveryAssignments();",
+    "admin courier management panel is rendered": "if(profile.role==='admin')await renderCourierManagement();",
+}
+missing_frontend = [label for label, needle in frontend_required.items() if needle not in frontend]
+if missing_frontend:
+    raise SystemExit("Frontend operations contract failed: " + "; ".join(missing_frontend))
+
+print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts.")

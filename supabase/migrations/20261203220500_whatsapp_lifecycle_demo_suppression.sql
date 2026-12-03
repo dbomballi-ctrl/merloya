@@ -48,8 +48,10 @@ declare
   v_is_demo boolean;
 begin
   if NEW.status is distinct from OLD.status and NEW.status='dispatched' then
+    -- Serialize readiness checks for all merchant suborders of the same parent order.
     select fulfillment_type,is_demo into v_fulfillment,v_is_demo
-    from public.orders where id=NEW.order_id;
+    from public.orders where id=NEW.order_id
+    for update;
 
     if coalesce(v_is_demo,false) then
       return NEW;

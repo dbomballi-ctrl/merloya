@@ -43,6 +43,9 @@
 - Asignación manual de pedidos delivery confirmados.
 - Revisión de pagos de comercio y de delivery.
 - Validación administrativa de las siete plantillas de WhatsApp configuradas en Meta (consulta de estado/idioma/variables; no envía mensajes).
+- Worker de WhatsApp desplegado: procesa eventos de comprobantes, comercios listos, asignación, retiro y entrega; consulta que cada plantilla esté aprobada, valida sus variables y guarda el ID devuelto por Meta.
+- El worker se invoca en segundo plano después de subir comprobantes, marcar comercios listos, asignar repartidores y actualizar retiro/entrega. El panel admin también permite procesar la cola manualmente.
+- **Modo de prueba activo:** solo permite enviar a los dos teléfonos autorizados de Diego y Diana; cualquier otro destinatario se omite. No se amplió el envío a clientes reales.
 - El cliente puede informar el número de operación al subir el comprobante; queda guardado y visible en el panel de revisión del comercio.
 
 ### Repartidor
@@ -106,6 +109,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203230500_restrict_platform_settings_client_updates`
 - `20261203231000_transactional_foreign_key_indexes`
 - `20261203232000_payment_proof_operation_number`
+- `20261203232500_whatsapp_recipient_specific_events`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 

@@ -172,6 +172,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - Cuenta de cobro de Merlo Ya: **configurada**.
 - Tarifas de delivery activas: **1**.
 - Perfiles de repartidor: **1**.
+- Teléfonos de WhatsApp cargados en los perfiles de administración, comercio y reparto: **sí**.
 - Pedidos existentes: **22**, con estados históricos `comprobante-enviado` y `entregado`; no se usan como evidencia de una compra nueva del checkout 2.0.
 - Eventos en la cola WhatsApp: **0**.
 

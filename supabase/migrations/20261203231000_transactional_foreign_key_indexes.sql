@@ -23,8 +23,6 @@ create index if not exists order_items_product_id_idx
 
 create index if not exists orders_customer_created_idx
   on public.orders(customer_id,created_at desc);
-create index if not exists orders_rider_id_idx
-  on public.orders(rider_id);
 
 create index if not exists payment_proofs_payment_id_idx
   on public.payment_proofs(payment_id);

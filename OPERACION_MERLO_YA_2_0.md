@@ -13,7 +13,7 @@
 - Rama de trabajo: `merlo-ya-2.0-frontend-rebuild`.
 - PR de integración: https://github.com/dbomballi-ctrl/merloya/pull/3 (draft; no fusionado).
 - El proyecto Supabase conectado ya tiene las migraciones operativas y las Edge Functions desplegadas.
-- El frontend se publica como Preview en Vercel. El plan Free alcanzó el límite de 100 despliegues diarios; el último Preview READY corresponde al commit `c1b77cd`, mientras que la rama tiene cambios posteriores aún no publicados.
+- El frontend se valida mediante previews técnicas. Ninguna URL `vercel.app` debe comunicarse como dominio oficial ni considerarse producción.
 - No se modificó `main` ni se hizo un despliegue de producción.
 
 ## Funcionalidad
@@ -105,6 +105,13 @@ El repositorio conserva además `202611080002_transferencias_multiproveedor.sql`
 La base alojada contiene además migraciones de hardening aplicadas durante la revisión operativa del 3/12/2026 que todavía no están todas representadas como archivos individuales en esta rama: `add_profiles_updated_at`, `secure_whatsapp_legacy_trigger_and_backup_tables`, `restrict_legacy_security_definer_rpc_access`, `remove_anon_access_to_transactional_records`, `enforce_transactional_rls_and_secure_dashboard_views`, `fix_profile_rls_policy_and_store_view_grants`, `limit_authenticated_security_definer_helpers`, `secure_merchant_catalog_moderation_rls`, `fix_public_product_policy_and_admin_catalog_grants`, `move_rls_helpers_to_private_schema`, `secure_remaining_sensitive_public_tables`, `lock_delivery_rate_tier_configuration`, `secure_public_merchant_directory_and_stores_view`, `pin_profile_sync_search_path`, `allow_secure_merchant_profile_submissions`, `disable_legacy_order_state_rpcs`, `close_unused_security_definer_helper_rpcs`, `add_missing_foreign_key_indexes_for_scale`, `serialize_delivery_assignment_and_optimize_rls`, `fix_atomic_assignment_lock_query` y `consolidate_rls_policies_for_concurrent_scale`.
 
 Los cambios están activos en Supabase, pero la reconstrucción limpia de CI todavía no reproduce cada uno de esos pasos por separado. **No fusionar el PR hasta reconciliar esa paridad de migraciones y repetir la auditoría de seguridad.** No volver a aplicar esas operaciones directamente en el proyecto conectado sin revisar antes su historial.
+
+### Pruebas de concurrencia
+
+- Se agregó una prueba de integración que ejecuta 12 checkouts simultáneos con la misma clave de idempotencia contra PostgreSQL.
+- La prueba exige un solo pedido, un subpedido y un ítem; las otras 11 solicitudes deben recibir el mismo pedido como reintentos seguros.
+- La prueba verifica que el checkout demo no cree transferencias ni eventos WhatsApp y limpia sus datos al terminar.
+- La verificación local de migraciones y la nueva prueba transaccional ya habían pasado en CI. La prueba de 12 conexiones quedó incorporada al workflow y está ejecutándose para el último commit.
 
 ## Seguridad y CI
 

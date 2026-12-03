@@ -51,6 +51,12 @@ missing_whatsapp = [label for label, needle in whatsapp_required.items() if need
 if missing_whatsapp:
     raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
 
+proof = Path("supabase/functions/submit-transfer-proof/index.ts").read_text(encoding="utf-8")
+if "p_operation_number: operationNumber || null" not in proof:
+    raise SystemExit("Payment proof operation number must be persisted by the server")
+if "operation-number-" not in frontend or "operation_number:" not in frontend:
+    raise SystemExit("Checkout frontend must collect the optional transfer operation number")
+
 courier = Path("supabase/functions/manage-courier-profiles/index.ts").read_text(encoding="utf-8")
 if 'db.rpc("manage_merlo_courier_role_atomic"' not in courier:
     raise SystemExit("Courier role changes must use the atomic database RPC")

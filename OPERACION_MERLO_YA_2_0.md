@@ -122,6 +122,13 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - La prueba verifica que el checkout demo no cree transferencias ni eventos WhatsApp y limpia sus datos al terminar.
 - La verificación local de migraciones y la nueva prueba transaccional ya habían pasado en CI. La prueba de 12 conexiones quedó incorporada al workflow y está ejecutándose para el último commit.
 
+### Advertencias de seguridad pendientes en Supabase
+
+- No hay hallazgos críticos activos en los advisors.
+- Sigue desactivada la protección de contraseñas filtradas de Supabase Auth; requiere habilitarse desde la configuración de Auth del proyecto.
+- `pg_net` está instalado en `public` y el advisor lo marca como advertencia. La extensión declara `relocatable=false`, por lo que no debe moverse con `ALTER EXTENSION SET SCHEMA`; no se elimina porque podría afectar futuras integraciones HTTP.
+- La lectura pública de `platform_settings` se conserva intencionalmente para que el cliente vea alias/CBU de pago. Los roles cliente solo tienen SELECT; la escritura queda restringida al Edge Function administrativo.
+
 ## Seguridad y CI
 
 - RLS está habilitado en las tablas operativas.

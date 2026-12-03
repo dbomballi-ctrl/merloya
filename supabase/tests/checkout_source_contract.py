@@ -49,4 +49,10 @@ missing_whatsapp = [label for label, needle in whatsapp_required.items() if need
 if missing_whatsapp:
     raise SystemExit("WhatsApp safety contract failed: " + "; ".join(missing_whatsapp))
 
-print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts and {len(whatsapp_required)} WhatsApp safety contracts.")
+courier = Path("supabase/functions/manage-courier-profiles/index.ts").read_text(encoding="utf-8")
+if 'db.rpc("manage_merlo_courier_role_atomic"' not in courier:
+    raise SystemExit("Courier role changes must use the atomic database RPC")
+if 'db.from("profiles").update({ role:' in courier:
+    raise SystemExit("Courier role changes must not bypass the atomic database RPC")
+
+print(f"Validated {len(required)} checkout backend contracts and {len(frontend_required)} frontend operations contracts and {len(whatsapp_required)} WhatsApp safety contracts and atomic courier-role contract.")

@@ -63,3 +63,8 @@ jobs:
         run: |
           PGPASSWORD=postgres psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
             -v ON_ERROR_STOP=1 -f supabase/tests/assertions.sql
+
+      - name: Test transactional checkout and outbox recovery
+        run: |
+          PGPASSWORD=postgres psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            -v ON_ERROR_STOP=1 -f supabase/tests/checkout_transactional.sql

@@ -25,7 +25,7 @@ create index if not exists orders_customer_created_idx
   on public.orders(customer_id,created_at desc);
 
 -- The hosted legacy schema has rider_id; clean rebuild fixtures may not.
-do $
+do $conditional_index$
 begin
   if exists (
     select 1 from information_schema.columns
@@ -33,7 +33,7 @@ begin
   ) then
     create index if not exists orders_rider_id_idx on public.orders(rider_id);
   end if;
-end $;
+end $conditional_index$;
 
 create index if not exists payment_proofs_payment_id_idx
   on public.payment_proofs(payment_id);

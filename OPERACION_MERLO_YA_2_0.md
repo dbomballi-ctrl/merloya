@@ -102,6 +102,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203225000_lock_courier_profile_on_assignment`
 - `20261203225500_serialize_payment_status_refresh`
 - `20261203230000_whatsapp_ready_advisory_lock`
+- `20261203230500_restrict_platform_settings_client_updates`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 
@@ -151,6 +152,7 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - El checkout mantiene la RPC transaccional e idempotente; la misma clave y huella devuelve el pedido original.
 - La asignación de repartidores y los cambios de rol se serializan bloqueando el perfil del repartidor; evita asignar entregas a una cuenta que se está deshabilitando al mismo tiempo.
 - La actualización del estado global del pedido se serializa cuando se revisan transferencias distintas en paralelo; evita que dos aprobaciones simultáneas dejen el pedido incorrectamente como pendiente.
+- Los datos de cobro de Merlo Ya son públicos solo para lectura; ningún rol cliente puede modificarlos directamente.
 - El outbox usa claves de evento únicas y `FOR UPDATE SKIP LOCKED`; las reservas abandonadas se recuperan después de 10 minutos.
 - CI valida el tipado de las Edge Functions, contratos del checkout, sintaxis del frontend, migraciones locales y pruebas transaccionales del checkout/outbox.
 - **Pendiente:** no existe todavía un worker que envíe automáticamente los eventos por WhatsApp. La función desplegada valida plantillas, pero no envía mensajes. El enlace `wa.me` sigue requiriendo que el usuario toque Enviar.

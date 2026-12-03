@@ -164,9 +164,22 @@ Los cambios están activos en Supabase, pero la reconstrucción limpia de CI tod
 - CI valida el tipado de las Edge Functions, contratos del checkout, sintaxis del frontend, migraciones locales y pruebas transaccionales del checkout/outbox.
 - **Pendiente:** no existe todavía un worker que envíe automáticamente los eventos por WhatsApp. La función desplegada valida plantillas, pero no envía mensajes. El enlace `wa.me` sigue requiriendo que el usuario toque Enviar.
 
+## Estado de preparación real (consulta 2026-12-03)
+
+- Comercios reales aprobados: **1**.
+- Productos reales aprobados: **0**; hay 1 producto pendiente marcado como demo.
+- Cuentas de cobro de comercios configuradas: **0**.
+- Cuenta de cobro de Merlo Ya: **configurada**.
+- Tarifas de delivery activas: **1**.
+- Perfiles de repartidor: **1**.
+- Pedidos existentes: **22**, con estados históricos `comprobante-enviado` y `entregado`; no se usan como evidencia de una compra nueva del checkout 2.0.
+- Eventos en la cola WhatsApp: **0**.
+
+Con estos datos, la base aún no permite una compra real de punta a punta: faltan productos aprobados y cuentas de cobro de los comercios.
+
 ## Datos de demostración y límites
 
-- El catálogo conectado contiene un comercio demo y seis productos demo.
+- La base conectada no tiene comercios demo; conserva un producto demo pendiente que no es publicable. Las pruebas completas de checkout demo se ejecutan con fixtures aislados en CI.
 - Los pedidos demo no generan transferencias reales; no deben utilizarse como prueba de cobro.
 - Los pagos reales son transferencias bancarias manuales, con verificación humana.
 - La asignación de repartidores es manual; no hay tracking GPS en vivo.

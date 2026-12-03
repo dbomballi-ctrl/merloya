@@ -111,10 +111,19 @@ try {
     const client = new Client({ connectionString });
     clients.push(client);
     await client.connect();
-    return client.query(
-      "update public.transfer_payments set status='verified' where id=$1",
-      [paymentId],
-    );
+    await client.query("begin");
+    try {
+      const result = await client.query(
+        "update public.transfer_payments set status='verified' where id=$1",
+        [paymentId],
+      );
+      await client.query("select pg_sleep(0.15)");
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    }
   }));
   if (reviewResults.some((result) => result.rowCount !== 1)) {
     throw new Error("One of the concurrent payment reviews did not update exactly one transfer");
@@ -142,10 +151,18 @@ try {
     const client = new Client({ connectionString });
     clients.push(client);
     await client.connect();
-    const result = await client.query(
-      "select id from public.claim_whatsapp_outbox_batch(1)",
-    );
-    return result.rows.map((row) => row.id);
+    await client.query("begin");
+    try {
+      const result = await client.query(
+        "select id from public.claim_whatsapp_outbox_batch(1)",
+      );
+      await client.query("select pg_sleep(0.15)");
+      await client.query("commit");
+      return result.rows.map((row) => row.id);
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    }
   }));
   const claimedIds = claimResults.flat();
   if (claimedIds.length !== concurrency || new Set(claimedIds).size !== concurrency

@@ -162,9 +162,10 @@ Deno.serve(async (req) => {
         const subtotal = lines.reduce((sum, x) => sum + Number(x.product.precio) * x.quantity, 0);
         return { merchantId, merchant, bank, lines, subtotal, km, tier, shipping };
       }));
-      const failed = batch.find(part => part.error);
-      if (failed) return json({ error: failed.error }, failed.status);
+      const failed = batch.find(part => "error" in part);
+      if (failed && "error" in failed) return json({ error: failed.error }, failed.status);
       for (const part of batch) {
+        if ("error" in part) continue;
         calculated.push(part);
         subtotalTotal += part.subtotal;
         shippingTotal += part.shipping;

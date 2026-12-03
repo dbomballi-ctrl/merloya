@@ -101,6 +101,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203224500_atomic_courier_role_changes`
 - `20261203225000_lock_courier_profile_on_assignment`
 - `20261203225500_serialize_payment_status_refresh`
+- `20261203230000_whatsapp_ready_advisory_lock`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 

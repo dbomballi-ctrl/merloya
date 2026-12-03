@@ -231,17 +231,53 @@ function captureDeliveryLocation(){
   note.textContent='Solicitando permiso de ubicación…';
   navigator.geolocation.getCurrentPosition(pos=>{deliveryCoords={lat:pos.coords.latitude,lon:pos.coords.longitude};note.textContent='Ubicación obtenida correctamente.'},err=>{note.textContent=err.code===1?'Permiso de ubicación denegado.':'No se pudo obtener la ubicación. Revisá GPS y permisos.'},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
+async function showOrderTrackingBanner(user){
+  const code=window.merloPendingOrderCode;
+  if(!code||!user)return;
+  const container=document.getElementById('cartLines');
+  if(!container)return;
+  let card=document.getElementById('orderTrackingCard');
+  if(card)card.remove();
+  card=document.createElement('section');
+  card.id='orderTrackingCard';
+  card.className='catalog-manager';
+  card.style.marginBottom='14px';
+  card.innerHTML='<h3>Seguimiento del pedido '+esc(code)+'</h3><p class="notice">Consultando el estado…</p>';
+  container.prepend(card);
+  try{
+    const {data,error}=await window.merloDb.functions.invoke('get-order-tracking',{body:{public_code:code}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||'No se pudo consultar el pedido.');
+    const order=data.order||{};
+    const orderLabels={awaiting_transfers:'Esperando transferencias',payment_review:'Pago en revisión',confirmed:'Confirmado',preparing:'Preparando',dispatched:'Listo para reparto',delivered:'Entregado',cancelled:'Cancelado'};
+    const deliveryLabels={assigned:'Repartidor asignado',picked_up:'Retirado · En camino',delivered:'Entregado'};
+    const merchantRows=(data.merchants||[]).map(item=>'<li><b>'+esc(item.name||'Comercio')+'</b>: '+esc(orderLabels[item.status]||item.status||'En preparación')+'</li>').join('');
+    const delivery=data.delivery;
+    const deliveryText=delivery?esc(deliveryLabels[delivery.status]||delivery.status||'En preparación'):'Pendiente de asignación';
+    card.innerHTML='<h3>Seguimiento del pedido '+esc(order.public_code||code)+'</h3>'+
+      '<p><b>Estado:</b> '+esc(orderLabels[order.status]||order.status||'En proceso')+'</p>'+
+      '<p><b>Total:</b> '+money(Number(order.total_amount||0))+'</p>'+
+      (order.fulfillment_type==='delivery'?'<p><b>Entrega:</b> '+esc(order.delivery_address||'A coordinar')+'</p>':'<p><b>Modalidad:</b> Retiro en comercio</p>')+
+      (merchantRows?'<p><b>Estado por comercio</b></p><ul>'+merchantRows+'</ul>':'')+
+      (order.fulfillment_type==='delivery'?'<p><b>Reparto:</b> '+deliveryText+(delivery?.courier_name?' · '+esc(delivery.courier_name):'')+'</p>':'')+
+      '<p class="notice">Este seguimiento se actualiza al volver a abrir el enlace o actualizar la pantalla.</p>';
+  }catch(error){
+    card.innerHTML='<h3>Seguimiento del pedido '+esc(code)+'</h3><p class="notice">'+esc(error?.message||'No se pudo consultar el pedido.')+'</p><p class="notice">Verificá que hayas ingresado con la cuenta usada al realizar la compra.</p>';
+  }
+}
+
 async function showAccount(){
   const db=window.merloDb;
   if(!db){alert('No se pudo conectar con el servicio.');return}
-  document.getElementById('cartLines').innerHTML='<h3>Mi cuenta</h3><p class="notice">Ingresá para consultar tus pedidos o administrar transferencias.</p>'+
+  const trackingNotice=window.merloPendingOrderCode?'<p class="notice">Para ver el pedido '+esc(window.merloPendingOrderCode)+', ingresá con la cuenta utilizada al comprar.</p>':'';
+  document.getElementById('cartLines').innerHTML='<h3>Mi cuenta</h3>'+trackingNotice+'<p class="notice">Ingresá para consultar tus pedidos o administrar transferencias.</p>'+
     '<label class="muted">Email</label><input id="accountEmail" type="email" autocomplete="username" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:5px 0 12px">'+
     '<label class="muted">Contraseña</label><input id="accountPassword" type="password" autocomplete="current-password" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:5px 0 12px">'+
     '<p id="accountError" class="notice" role="status"></p>';
   document.getElementById('cartBottom').innerHTML='<button class="primary" type="button" onclick="accountLogin()">Ingresar</button><button class="pill" style="width:100%;margin-top:8px" type="button" onclick="showRegisterForm()">Crear cuenta de cliente</button>';
   document.getElementById('overlay').classList.add('open');
   const {data:{session}}=await db.auth.getSession();
-  if(session)await renderAccount(session.user);
+  if(session){await renderAccount(session.user);await showOrderTrackingBanner(session.user);}
 }
 
 function showRegisterForm(){
@@ -272,6 +308,7 @@ async function accountLogin(){
   const {data,error}=await db.auth.signInWithPassword({email,password});
   if(error){note.textContent=error.message;return}
   await renderAccount(data.user);
+  await showOrderTrackingBanner(data.user);
 }
 async function renderCustomerOrderHistory(userId){
   const db=window.merloDb;
@@ -950,6 +987,16 @@ render();updateCart();
   }
   window.refreshPublicCatalog = loadCatalog;
   loadCatalog();
+})();
+</script>
+<script>
+(() => {
+  const match=window.location.pathname.match(/^\\/pedido\\/(MY-[A-F0-9]{8})\\/?$/i);
+  if(!match)return;
+  window.merloPendingOrderCode=match[1].toUpperCase();
+  const openTracking=()=>{if(typeof showAccount==="function")showAccount();};
+  if(document.readyState==="complete")setTimeout(openTracking,0);
+  else window.addEventListener("load",openTracking,{once:true});
 })();
 </script>
 </body></html>

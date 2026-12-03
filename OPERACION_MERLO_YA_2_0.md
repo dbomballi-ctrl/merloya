@@ -46,6 +46,7 @@
 - Worker de WhatsApp desplegado: procesa eventos de comprobantes, comercios listos, asignación, retiro y entrega; consulta que cada plantilla esté aprobada, valida sus variables y guarda el ID devuelto por Meta.
 - El worker se invoca en segundo plano después de subir comprobantes, marcar comercios listos, asignar repartidores y actualizar retiro/entrega. El panel admin también permite procesar la cola manualmente.
 - **Modo de prueba activo:** solo permite enviar a los dos teléfonos autorizados de Diego y Diana; cualquier otro destinatario se omite. No se amplió el envío a clientes reales.
+- No desactivar `test_mode` hasta validar los siete templates con Meta y completar el consentimiento de WhatsApp para destinatarios reales.
 - El cliente puede informar el número de operación al subir el comprobante; queda guardado y visible en el panel de revisión del comercio.
 
 ### Repartidor

@@ -70,6 +70,18 @@ if "p_operation_number: operationNumber || null" not in proof:
 if "operation-number-" not in frontend or "operation_number:" not in frontend:
     raise SystemExit("Checkout frontend must collect the optional transfer operation number")
 
+delivery = Path("supabase/functions/manage-delivery-assignment/index.ts").read_text(encoding="utf-8")
+if 'db.rpc("assign_merlo_delivery_atomic"' not in delivery:
+    raise SystemExit("Delivery assignment must use the serialized database RPC")
+if "scheduleWhatsAppDispatch();" not in delivery:
+    raise SystemExit("Delivery lifecycle changes must trigger the WhatsApp outbox worker")
+
+merchant_orders = Path("supabase/functions/manage-merchant-orders/index.ts").read_text(encoding="utf-8")
+if 'if(next==="dispatched")scheduleWhatsAppDispatch();' not in merchant_orders:
+    raise SystemExit("Merchant-ready transitions must trigger the WhatsApp outbox worker")
+if "scheduleWhatsAppDispatch();" not in proof:
+    raise SystemExit("Payment proof submission must trigger the WhatsApp outbox worker")
+
 courier = Path("supabase/functions/manage-courier-profiles/index.ts").read_text(encoding="utf-8")
 if 'db.rpc("manage_merlo_courier_role_atomic"' not in courier:
     raise SystemExit("Courier role changes must use the atomic database RPC")

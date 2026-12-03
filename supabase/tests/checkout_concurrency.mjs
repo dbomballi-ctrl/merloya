@@ -97,7 +97,40 @@ try {
       || row.transfers !== 0 || row.whatsapp_events !== 0) {
     throw new Error("Concurrent checkout produced inconsistent or non-demo side effects: " + JSON.stringify(row));
   }
-  console.log(`PASS: ${concurrency} concurrent checkouts, 1 order, 1 suborder, 1 item, ${replays} safe replays.`);
+  // Verify two independent payment reviews cannot leave the aggregate order state stale.
+  const paymentIds = [randomUUID(), randomUUID()];
+  await admin.query(`
+    insert into public.transfer_payments(
+      id,order_id,merchant_order_id,payee_type,merchant_id,amount,destination_snapshot,status
+    ) values
+      ($1,$3,$4,'merchant',$5,1,'{"alias":"demo"}'::jsonb,'proof_submitted'),
+      ($2,$3,$4,'merlo_ya',null,1,'{"alias":"demo"}'::jsonb,'proof_submitted')
+  `, [paymentIds[0],paymentIds[1],orderId,merchantOrderId,merchantId]);
+
+  const reviewResults = await Promise.all(paymentIds.map(async (paymentId) => {
+    const client = new Client({ connectionString });
+    clients.push(client);
+    await client.connect();
+    return client.query(
+      "update public.transfer_payments set status='verified' where id=$1",
+      [paymentId],
+    );
+  }));
+  if (reviewResults.some((result) => result.rowCount !== 1)) {
+    throw new Error("One of the concurrent payment reviews did not update exactly one transfer");
+  }
+
+  const aggregate = await admin.query(`
+    select o.status as order_status, mo.status as merchant_status
+    from public.orders o
+    join public.merchant_orders mo on mo.order_id=o.id
+    where o.id=$1
+  `, [orderId]);
+  if (aggregate.rows[0]?.order_status !== "confirmed"
+      || aggregate.rows[0]?.merchant_status !== "confirmed") {
+    throw new Error("Concurrent payment reviews left a stale aggregate state: " + JSON.stringify(aggregate.rows[0]));
+  }
+  console.log(`PASS: ${concurrency} concurrent checkouts, safe idempotent replay, and concurrent payment aggregation.`);
 } finally {
   await Promise.allSettled(clients.map((client) => client.end()));
   if (orderIds.size && merchantId) {

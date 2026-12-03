@@ -132,7 +132,7 @@ Deno.serve(async (req) => {
     const calculated: Array<any> = [];
     let subtotalTotal = 0, shippingTotal = 0;
     for (let offset = 0; offset < merchantEntries.length; offset += 5) {
-      const batch = await Promise.all(merchantEntries.slice(offset, offset + 5).map(async ([merchantId, lines]) => {
+      const batch: Array<any> = await Promise.all(merchantEntries.slice(offset, offset + 5).map(async ([merchantId, lines]) => {
         const { merchant, bank } = merchantData.get(merchantId);
         let km = 0;
         let tier: any = null;

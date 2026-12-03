@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const WABA_ID = "3074696092882561";
@@ -333,12 +334,13 @@ Deno.serve(async (req: Request) => {
     if (profile?.role !== "admin") return respond({ error: "Admin only" }, 403);
   }
 
-  let body: { action?: string; limit?: number };
+  let body: { action?: string; limit?: number; remainingBatches?: number };
   try { body = await req.json(); } catch { return respond({ error: "Invalid JSON body" }, 400); }
   if (body.action !== "process") return respond({ error: "Action not supported" }, 400);
 
   const db = createClient(supabaseUrl, serviceKey);
   const limit = Math.min(50, Math.max(1, Math.trunc(Number(body.limit) || 10)));
+  const remainingBatches = Math.min(4, Math.max(0, Math.trunc(Number(body.remainingBatches ?? 4))));
   const { data: settings } = await db.from("whatsapp_dispatch_settings")
     .select("test_mode,allowed_recipients").eq("id", true).maybeSingle();
   const testMode = settings?.test_mode !== false;
@@ -396,6 +398,18 @@ Deno.serve(async (req: Request) => {
       });
       summary.failed++;
     }
+  }
+
+  if (summary.claimed === limit && remainingBatches > 0) {
+    const drain = fetch(`${supabaseUrl}/functions/v1/whatsapp-outbox-worker`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "process", limit, remainingBatches: remainingBatches - 1 }),
+      signal: AbortSignal.timeout(60000),
+    }).then(async (response) => {
+      if (!response.ok) console.error("WhatsApp outbox continuation returned", response.status);
+    }).catch((error) => console.error("WhatsApp outbox continuation failed", error));
+    EdgeRuntime.waitUntil(drain);
   }
 
   return respond({ ok: true, ...summary, test_mode: testMode, allowed_recipient_count: allowlist.size });

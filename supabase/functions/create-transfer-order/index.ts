@@ -251,6 +251,9 @@ Deno.serve(async (req) => {
     }
     const orderId = created.order_id;
     const replayed = created.replayed === true;
+    const { data: publicOrder, error: publicCodeError } = await db.from("orders")
+      .select("public_code").eq("id", orderId).single();
+    if (publicCodeError) throw publicCodeError;
     if (demoMode) {
       const { error: demoStatusError } = await db.from("merchant_orders")
         .update({ status: "confirmed" }).eq("order_id", orderId).eq("status", "awaiting_transfers");
@@ -277,6 +280,7 @@ Deno.serve(async (req) => {
 
 return json({
   order_id: orderId,
+  public_code: publicOrder?.public_code ?? null,
   fulfillment_type: fulfillmentType,
   subtotal: subtotalTotal,
   shipping_total: shippingTotal,

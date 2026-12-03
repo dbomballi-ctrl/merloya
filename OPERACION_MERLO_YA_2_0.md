@@ -1,5 +1,13 @@
 # Merlo Ya 2.0 — Operación y puesta en marcha
 
+## Dominio oficial y publicación
+
+- Dominio oficial del producto: **https://merloya.com/**.
+- Los hosts `*.vercel.app` son previews técnicas, no el dominio de producción.
+- El proyecto Vercel todavía no tiene `merloya.com` asociado; el DNS está gestionado por Cloudflare y actualmente no coincide con el destino recomendado por Vercel.
+- No asociar el dominio ni cambiar DNS hasta que la rama nueva esté aprobada y configurada como producción. La rama `main` sigue siendo la base de producción del proyecto Vercel y contiene la versión anterior.
+- El documento y el HTML de la rama nueva ya declaran `https://merloya.com/` como URL canónica.
+
 ## Estado actual
 
 - Rama de trabajo: `merlo-ya-2.0-frontend-rebuild`.

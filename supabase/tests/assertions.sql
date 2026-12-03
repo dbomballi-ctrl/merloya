@@ -15,6 +15,13 @@ begin
   if to_regclass('public.public_merchants') is null then
     raise exception 'Missing public_merchants view';
   end if;
+  if to_regclass('public.orders_public_code_uidx') is null
+     or not exists (
+       select 1 from information_schema.columns
+       where table_schema='public' and table_name='orders' and column_name='public_code'
+     ) then
+    raise exception 'Customer tracking public order codes are missing';
+  end if;
   if to_regclass('public.orders_customer_created_idx') is null
      or to_regclass('public.merchant_orders_merchant_created_idx') is null
      or to_regclass('public.transfer_payments_order_idx') is null

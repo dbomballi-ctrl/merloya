@@ -46,6 +46,9 @@ const clean = (value: unknown, fallback = "No informado") => {
   return text || fallback;
 };
 
+const firstText = (...values: unknown[]) =>
+  values.map((value) => String(value ?? "").trim()).find(Boolean) ?? "";
+
 const normalizePhone = (value: unknown) => {
   let digits = String(value ?? "").replace(/\D/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
@@ -56,7 +59,7 @@ const normalizePhone = (value: unknown) => {
 };
 
 const profileName = (profile: any, fallback: string) =>
-  clean(profile?.full_name || profile?.nombre, fallback);
+  clean(firstText(profile?.full_name, profile?.nombre), fallback);
 
 function detailForSuborder(suborder: any, items: any[]) {
   const lines = items
@@ -126,7 +129,7 @@ async function loadOrderContext(db: any, event: OutboxEvent) {
   const trackingUrl = `https://merloya.com/pedido/${orderCode}`;
   const fulfillment = order.fulfillment_type === "pickup" ? "Retiro" : "Delivery";
   const customerName = profileName(customer, "Cliente");
-  const customerPhone = normalizePhone(order.customer_phone || customer?.whatsapp || customer?.phone);
+  const customerPhone = normalizePhone(firstText(order.customer_phone, customer?.whatsapp, customer?.phone));
   const deliveryAddress = clean(order.delivery_address, "Dirección de entrega no informada");
 
   return {
@@ -164,11 +167,11 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
         const { data: proof } = await db.from("payment_proofs")
           .select("operation_number").eq("id", payload.proof_id).maybeSingle();
         return {
-          phone: normalizePhone(merchant.whatsapp || merchant.phone),
+          phone: normalizePhone(firstText(merchant.whatsapp, merchant.phone)),
           template: "merloya_pago_comercio",
           parameters: [
             ctx.orderCode, merchantName, ctx.customerName,
-            normalizePhone(ctx.order.customer_phone || ctx.customer?.whatsapp || ctx.customer?.phone),
+            normalizePhone(firstText(ctx.order.customer_phone, ctx.customer?.whatsapp, ctx.customer?.phone)),
             orderDetail, ctx.fulfillment, clean(proof?.operation_number, "No informado"),
             "https://merloya.com/",
           ],
@@ -181,7 +184,7 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
       const { data: admins, error } = await db.from("profiles")
         .select("id,whatsapp,phone").eq("role", "admin");
       if (error) throw error;
-      const admin = (admins ?? []).find((profile: any) => normalizePhone(profile.whatsapp || profile.phone));
+      const admin = (admins ?? []).find((profile: any) => normalizePhone(firstText(profile.whatsapp, profile.phone)));
       return {
         phone: normalizePhone(admin?.whatsapp || admin?.phone),
         template: "merloya_listo_asignar",
@@ -194,7 +197,7 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
     case "courier_assigned": {
       if (recipientType !== "courier" || !ctx.courier) return { skip: "unsupported_courier_recipient" };
       return {
-        phone: normalizePhone(ctx.courier.whatsapp || ctx.courier.phone),
+        phone: normalizePhone(firstText(ctx.courier.whatsapp, ctx.courier.phone)),
         template: "merloya_repartidor_asignado",
         parameters: [
           courierName, ctx.orderCode, ctx.merchantNames, ctx.pickupAddresses,
@@ -223,7 +226,7 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
         const { data: platform } = await db.from("platform_settings")
           .select("alias,account_holder").eq("id", true).maybeSingle();
         return {
-          phone: normalizePhone(merchant.whatsapp || merchant.phone),
+          phone: normalizePhone(firstText(merchant.whatsapp, merchant.phone)),
           template: "merloya_entregado_comercio",
           parameters: [
             ctx.orderCode, money(suborder?.shipping_fee ?? 0),

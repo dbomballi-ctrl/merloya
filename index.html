@@ -344,7 +344,7 @@ async function renderAccount(user){
         '<button class="primary" type="button" onclick="savePlatformAccount()">Guardar cuenta de Merlo Ya</button></section>'+
         '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><h3>Tarifas de delivery</h3><div id="deliveryRates">'+(rates||[]).filter(x=>x.active).map(x=>'<div data-rate-row data-rate-id="'+esc(x.id)+'" style="border-bottom:1px solid var(--line);padding:10px 0"><label class="muted">Nombre del tramo</label><input data-rate-label value="'+esc(x.label)+'" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:4px 0"><div style="display:flex;gap:7px"><input data-rate-min type="number" min="0" step="0.01" value="'+esc(x.min_km)+'" placeholder="Desde km" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-max type="number" min="0" step="0.01" value="'+esc(x.max_km??'')+'" placeholder="Hasta km (vacío = sin límite)" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-fee type="number" min="0" step="0.01" value="'+esc(x.fee)+'" placeholder="Importe ARS" style="width:34%;padding:9px;border:1px solid var(--line);border-radius:8px"></div><button class="pill" type="button" onclick="this.closest(\'[data-rate-row]\').remove()">Quitar tramo</button></div>').join('')+'</div>'+
         '<button class="pill" type="button" onclick="addDeliveryRateRow()">Agregar tramo</button><button class="primary" style="margin-top:8px" type="button" onclick="saveDeliveryRates()">Guardar tarifas</button><p id="adminSettingsNote" class="notice">Los importes se expresan en ARS. Los tramos no pueden superponerse.</p></section>'+
-        '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><h3>WhatsApp Business</h3><p class="notice">Verificación de las plantillas aprobadas en Meta. Esta acción no envía mensajes.</p><button class="primary" type="button" onclick="validateWhatsAppTemplates(this)">Validar plantillas</button><div id="whatsappTemplateStatus" class="notice" aria-live="polite"></div></section>';
+        '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><h3>WhatsApp Business</h3><p class="notice">Validá las plantillas y procesá la cola. El modo de prueba solo permite los dos teléfonos autorizados.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" type="button" onclick="validateWhatsAppTemplates(this)">Validar plantillas</button><button class="pill" type="button" onclick="processWhatsAppQueue(this)">Procesar cola</button></div><div id="whatsappTemplateStatus" class="notice" aria-live="polite"></div></section>';
     }
     if(profile.role==='comercio'){
       const [{data:account},{data:location}]=await Promise.all([
@@ -716,6 +716,22 @@ function addDeliveryRateRow(){
   row.innerHTML='<label class="muted">Nombre del tramo</label><input data-rate-label placeholder="Ej. Hasta 5 km" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:4px 0"><div style="display:flex;gap:7px"><input data-rate-min type="number" min="0" step="0.01" placeholder="Desde km" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-max type="number" min="0" step="0.01" placeholder="Hasta km (vacío = sin límite)" style="width:33%;padding:9px;border:1px solid var(--line);border-radius:8px"><input data-rate-fee type="number" min="0" step="0.01" placeholder="Importe ARS" style="width:34%;padding:9px;border:1px solid var(--line);border-radius:8px"></div><button class="pill" type="button" onclick="this.closest(\'[data-rate-row]\').remove()">Quitar tramo</button>';
   container.appendChild(row);
 }
+async function processWhatsAppQueue(button){
+  const output=document.getElementById('whatsappTemplateStatus');
+  if(!output)return;
+  button.disabled=true;button.textContent='Procesando…';
+  try{
+    const {data,error}=await window.merloDb.functions.invoke('whatsapp-outbox-worker',{body:{action:'process',limit:10}});
+    if(error)throw error;
+    if(!data?.ok)throw new Error(data?.error||'No se pudo procesar la cola.');
+    output.textContent='Cola WhatsApp: '+data.claimed+' eventos; '+data.sent+' enviados; '+data.skipped+' omitidos; '+data.failed+' con error. Modo prueba: '+(data.test_mode?'activo':'desactivado')+'.';
+  }catch(error){
+    output.textContent=error?.message||'No se pudo procesar la cola WhatsApp.';
+  }finally{
+    button.disabled=false;button.textContent='Procesar cola';
+  }
+}
+
 async function validateWhatsAppTemplates(button){
   const output=document.getElementById('whatsappTemplateStatus');
   if(!output)return;

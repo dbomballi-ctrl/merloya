@@ -28,6 +28,8 @@ if merchant_bank_check < bank_guard or platform_bank_check < bank_guard:
     raise SystemExit("Real payout account checks must remain inside the non-demo guard")
 
 frontend = Path("index.html").read_text(encoding="utf-8")
+if "SUPABASE_SERVICE_ROLE_KEY" in frontend or "service_role" in frontend.lower():
+    raise SystemExit("Service role credentials must never be present in the browser frontend")
 frontend_required = {
     "admin users can see their own purchase history": "renderCustomerOrderHistory(user.id)",
     "admin purchase proof uploads are wired": "document.querySelectorAll('[data-proof]').forEach",

@@ -70,5 +70,5 @@ jobs:
       - name: Install PostgreSQL client library for concurrency test
         run: npm install --no-save --package-lock=false pg@8
 
-      - name: Test concurrent idempotent checkout
+      - name: Test concurrent multi-user checkout and outbox claims
         run: node supabase/tests/checkout_concurrency.mjs

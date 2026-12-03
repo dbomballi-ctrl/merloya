@@ -33,7 +33,7 @@ begin
     raise exception 'ORDER_NOT_ASSIGNABLE' using errcode='22023';
   end if;
 
-  select role into v_courier_role from public.profiles where id=p_courier_id;
+  select role into v_courier_role from public.profiles where id=p_courier_id for update;
   if v_courier_role is distinct from 'repartidor' then
     raise exception 'COURIER_NOT_ELIGIBLE' using errcode='22023';
   end if;

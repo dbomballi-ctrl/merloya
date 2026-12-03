@@ -21,8 +21,10 @@ Deno.serve(async (req) => {
   const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   try {
-    const { payment_id, storage_path } = await req.json();
+    const { payment_id, storage_path, operation_number } = await req.json();
     if (!payment_id || !storage_path) return json({ error: "Falta el pago o la ruta del archivo." }, 400);
+    const operationNumber = typeof operation_number === "string" ? operation_number.trim() : "";
+    if (operationNumber.length > 100) return json({ error: "El número de operación no puede superar 100 caracteres." }, 400);
     if (!String(storage_path).startsWith(`${user.id}/${payment_id}/`)) {
       return json({ error: "La ruta del comprobante no corresponde al usuario y pago." }, 403);
     }
@@ -39,6 +41,7 @@ Deno.serve(async (req) => {
 
     const { data: result, error: submitError } = await db.rpc("register_merlo_payment_proof", {
       p_payment_id: payment_id, p_storage_path: storage_path, p_actor_id: user.id,
+      p_operation_number: operationNumber || null,
     });
     if (submitError) {
       if (submitError.message?.includes("PAYMENT_NOT_ACCEPTING_PROOF")) {

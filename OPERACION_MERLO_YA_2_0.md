@@ -103,6 +103,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203225500_serialize_payment_status_refresh`
 - `20261203230000_whatsapp_ready_advisory_lock`
 - `20261203230500_restrict_platform_settings_client_updates`
+- `20261203231000_transactional_foreign_key_indexes`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 

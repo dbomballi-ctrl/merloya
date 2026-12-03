@@ -374,16 +374,17 @@ async function renderAccount(user){
       return;
     }
     const ids=payments.map(x=>x.id);
-    const {data:proofs,error:proofError}=await db.from('payment_proofs').select('payment_id,storage_path,uploaded_at').in('payment_id',ids).order('uploaded_at',{ascending:false});
+    const {data:proofs,error:proofError}=await db.from('payment_proofs').select('payment_id,storage_path,uploaded_at,operation_number').in('payment_id',ids).order('uploaded_at',{ascending:false});
     if(proofError)throw proofError;
     const proofLinks=await Promise.all((proofs||[]).map(async proof=>{
       const {data}=await db.storage.from('payment-proofs').createSignedUrl(proof.storage_path,300);
-      return {payment_id:proof.payment_id,url:data?.signedUrl};
+      return {payment_id:proof.payment_id,url:data?.signedUrl,operation_number:proof.operation_number};
     }));
     document.getElementById('cartLines').innerHTML=merchantSettings+'<h3>Transferencias para revisar</h3>'+payments.map(x=>{
       const proof=proofLinks.find(y=>y.payment_id===x.id);
       return '<section style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0"><b>Pedido '+esc(x.order_id.slice(0,8))+'</b><p class="muted">'+(x.payee_type==='merchant'?'Pago al comercio':'Pago de envío')+' · '+money(Number(x.amount))+'</p>'+
         (proof?.url?'<a href="'+esc(proof.url)+'" target="_blank" rel="noopener">Ver comprobante privado</a>':'<p class="notice">No se encontró el archivo del comprobante.</p>')+
+        '<p class="muted">N.º de operación: '+esc(proof?.operation_number||'No informado')+'</p>'+
         '<label class="muted" for="review-note-'+esc(x.id)+'">Observación (opcional)</label><input id="review-note-'+esc(x.id)+'" maxlength="500" placeholder="Motivo si se rechaza" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;margin:6px 0">'+
         '<div style="display:flex;gap:8px"><button class="primary" style="width:50%" data-review="verified" data-payment="'+esc(x.id)+'">Verificar</button><button class="pill" style="width:50%" data-review="rejected" data-payment="'+esc(x.id)+'">Rechazar</button></div></section>';
     }).join('');

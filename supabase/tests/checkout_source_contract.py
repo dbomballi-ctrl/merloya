@@ -11,6 +11,9 @@ required = {
     "idempotency key is validated": "idempotencyKey",
     "server-side price is selected from products": '.select("id,comercio_id,nombre,precio,is_demo,publication_status")',
     "checkout calls the atomic idempotent RPC": 'db.rpc("create_merlo_transfer_order"',
+    "route requests have an 8-second timeout": "AbortSignal.timeout(8000)",
+    "multi-merchant routes are processed in batches of five": "offset += 5",
+    "one checkout is capped at twenty merchant suborders": "grouped.size > 20",
 }
 missing = [label for label, needle in required.items() if needle not in source]
 if missing:

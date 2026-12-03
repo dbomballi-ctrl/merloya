@@ -854,6 +854,9 @@ async function accountLogout(){
 }
 function renderOrderReceipt(data){
   const payments=data.payments||[];
+  const trackingAction = data.public_code&&!data.demo_mode
+    ? '<a class="pill" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="/pedido/'+esc(data.public_code)+'">Seguir mi pedido</a>'
+    : '';
   const whatsappUrl = /^https:\/\/wa\.me\/5491126306785\?text=/.test(data.whatsapp_url||'') ? data.whatsapp_url : '';
   const whatsappAction = whatsappUrl
     ? '<a class="primary" style="display:block;text-align:center;text-decoration:none;margin-top:14px" href="'+esc(whatsappUrl)+'" target="_blank" rel="noopener noreferrer">Avisar a Merlo Ya por WhatsApp</a><p class="notice">Se abrirá WhatsApp con el detalle del pedido. Tocá Enviar para confirmar el aviso.</p>'
@@ -869,10 +872,12 @@ function renderOrderReceipt(data){
       '<div class="notice">CBU: '+esc(p.destination_snapshot?.cbu||'—')+'<br>Alias: '+esc(p.destination_snapshot?.alias||'—')+'</div>'+
       '<label class="muted" for="proof-'+esc(p.id)+'">Comprobante (JPG, PNG o PDF; máximo 5 MB)</label>'+
       '<input id="proof-'+esc(p.id)+'" type="file" accept="image/jpeg,image/png,application/pdf" style="width:100%;margin:8px 0">'+
+      '<label class="muted" for="operation-number-'+esc(p.id)+'">Número de operación (opcional)</label>'+
+      '<input id="operation-number-'+esc(p.id)+'" maxlength="100" placeholder="Número que figura en la transferencia" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;margin:6px 0">'+
       '<button class="pill" type="button" data-proof="'+esc(p.id)+'">Subir comprobante</button>'+
       '<span class="notice" id="proof-status-'+esc(p.id)+'">'+(p.status==='proof_submitted'?'Comprobante recibido': 'Pendiente de transferencia')+'</span></div>').join('')+
       '<p class="notice">Transferí cada importe por separado y adjuntá el comprobante correspondiente. El pedido queda sujeto a revisión.</p>';
-  document.getElementById('cartLines').innerHTML='<h3>'+(data.demo_mode?'Pedido de prueba creado':'Pedido creado')+'</h3><p class="notice">Número de pedido: '+esc(data.order_id)+'</p>'+fulfillmentContent+paymentContent+whatsappAction;
+  document.getElementById('cartLines').innerHTML='<h3>'+(data.demo_mode?'Pedido de prueba creado':'Pedido creado')+'</h3><p class="notice">Número de pedido: '+esc(data.public_code||data.order_id)+'</p>'+trackingAction+fulfillmentContent+paymentContent+whatsappAction;
   document.querySelectorAll('[data-proof]').forEach(btn=>btn.addEventListener('click',()=>uploadPaymentProof(btn.dataset.proof,btn)));
   document.getElementById('cartBottom').innerHTML='<button class="primary" type="button" onclick="closeCart()">Cerrar</button>';
 }

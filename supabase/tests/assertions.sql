@@ -45,6 +45,11 @@ begin
   if not (select relrowsecurity from pg_class where oid='public.checkout_idempotency'::regclass) then
     raise exception 'checkout_idempotency RLS is not enabled';
   end if;
+  if (select column_default from information_schema.columns
+      where table_schema='public' and table_name='merchant_orders' and column_name='status')
+      not like '%awaiting_transfers%' then
+    raise exception 'merchant_orders status default is not aligned with its status constraint';
+  end if;
 
   if has_table_privilege('anon','public.profiles','SELECT') then
     raise exception 'anon unexpectedly has table-wide SELECT on profiles';

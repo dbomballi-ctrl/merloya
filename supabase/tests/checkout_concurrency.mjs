@@ -1,0 +1,116 @@
+import pg from "pg";
+import { randomUUID, createHash } from "node:crypto";
+
+const { Client } = pg;
+const connectionString = process.env.TEST_DATABASE_URL
+  ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const concurrency = 12;
+const admin = new Client({ connectionString });
+const clients = [];
+let orderId = null;
+let merchantId = null;
+let merchantOrderId = randomUUID();
+const idempotencyKey = randomUUID();
+const fingerprint = createHash("sha256").update(randomUUID()).digest("hex");
+
+try {
+  await admin.connect();
+  const fixture = await admin.query(`
+    select p.id as merchant_id, pr.id as product_id, pr.nombre, pr.precio
+    from public.profiles p
+    join public.products pr on pr.comercio_id = p.id
+    where p.role = 'comercio' and p.is_demo = true
+      and pr.is_demo = true
+    order by p.created_at, pr.created_at
+    limit 1
+  `);
+  if (!fixture.rowCount) throw new Error("Demo merchant/product fixture is missing");
+  const product = fixture.rows[0];
+  merchantId = product.merchant_id;
+  const price = Number(product.precio);
+
+  const order = {
+    customer_id: merchantId,
+    fulfillment_type: "pickup",
+    delivery_address: "Retiro en comercio (test concurrente)",
+    subtotal: price,
+    shipping_total: 0,
+    total_amount: price,
+    status: "confirmed",
+    is_demo: true,
+  };
+  const merchantOrders = [{
+    id: merchantOrderId,
+    merchant_id: merchantId,
+    subtotal: price,
+    route_distance_km: 0,
+    shipping_fee: 0,
+    delivery_rate_tier_id: null,
+    delivery_address_snapshot: "Retiro en comercio",
+    merchant_name_snapshot: "Comercio demo",
+  }];
+  const orderItems = [{
+    merchant_order_id: merchantOrderId,
+    product_id: product.product_id,
+    product_name_snapshot: product.nombre,
+    unit_price: price,
+    quantity: 1,
+  }];
+
+  const requests = Array.from({ length: concurrency }, async () => {
+    const client = new Client({ connectionString });
+    clients.push(client);
+    await client.connect();
+    const result = await client.query(
+      `select public.create_merlo_transfer_order(
+        $1::uuid, $2::text, $3::jsonb, $4::jsonb, $5::jsonb, '[]'::jsonb
+      ) as result`,
+      [idempotencyKey, fingerprint, JSON.stringify(order),
+       JSON.stringify(merchantOrders), JSON.stringify(orderItems)],
+    );
+    return result.rows[0].result;
+  });
+
+  const results = await Promise.all(requests);
+  const ids = new Set(results.map((result) => result.order_id));
+  const creators = results.filter((result) => result.replayed === false).length;
+  const replays = results.filter((result) => result.replayed === true).length;
+  if (ids.size !== 1 || creators !== 1 || replays !== concurrency - 1) {
+    throw new Error(`Idempotency race: ids=${ids.size}, creators=${creators}, replays=${replays}`);
+  }
+  orderId = results[0].order_id;
+
+  const counts = await admin.query(`
+    select
+      (select count(*)::int from public.orders where id=$1) as orders,
+      (select count(*)::int from public.merchant_orders where order_id=$1) as merchant_orders,
+      (select count(*)::int from public.order_items oi join public.merchant_orders mo on mo.id=oi.merchant_order_id where mo.order_id=$1) as items,
+      (select count(*)::int from public.transfer_payments where order_id=$1) as transfers,
+      (select count(*)::int from public.whatsapp_event_outbox where order_id=$1) as whatsapp_events
+  `, [orderId]);
+  const row = counts.rows[0];
+  if (row.orders !== 1 || row.merchant_orders !== 1 || row.items !== 1
+      || row.transfers !== 0 || row.whatsapp_events !== 0) {
+    throw new Error("Concurrent checkout produced inconsistent or non-demo side effects: " + JSON.stringify(row));
+  }
+  console.log(`PASS: ${concurrency} concurrent checkouts, 1 order, 1 suborder, 1 item, ${replays} safe replays.`);
+} finally {
+  await Promise.allSettled(clients.map((client) => client.end()));
+  if (orderId && merchantId) {
+    await admin.query("begin");
+    try {
+      await admin.query("delete from public.checkout_idempotency where customer_id=$1 and idempotency_key=$2", [merchantId, idempotencyKey]);
+      await admin.query("delete from public.whatsapp_event_outbox where order_id=$1", [orderId]);
+      await admin.query("delete from public.delivery_assignments where order_id=$1", [orderId]);
+      await admin.query("delete from public.transfer_payments where order_id=$1", [orderId]);
+      await admin.query("delete from public.order_items where merchant_order_id in (select id from public.merchant_orders where order_id=$1)", [orderId]);
+      await admin.query("delete from public.merchant_orders where order_id=$1", [orderId]);
+      await admin.query("delete from public.orders where id=$1", [orderId]);
+      await admin.query("commit");
+    } catch (error) {
+      await admin.query("rollback");
+      throw error;
+    }
+  }
+  await admin.end();
+}

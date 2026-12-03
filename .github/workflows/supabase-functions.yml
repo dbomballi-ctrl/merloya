@@ -17,6 +17,10 @@ on:
       - "index.html"
       - ".github/workflows/supabase-functions.yml"
 
+concurrency:
+  group: merloya-edge-checks-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

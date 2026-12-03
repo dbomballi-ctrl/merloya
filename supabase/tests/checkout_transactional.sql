@@ -19,6 +19,8 @@ declare
   v_second jsonb;
   v_count integer;
   v_event_id uuid;
+  v_real_order_id uuid;
+  v_real_merchant_order_id uuid := gen_random_uuid();
   v_attempts integer;
   v_claimed integer;
 begin
@@ -109,10 +111,31 @@ begin
   select count(*) into v_count from public.whatsapp_event_outbox where order_id = v_order_id;
   if v_count <> 0 then raise exception 'Demo checkout enqueued a WhatsApp notification'; end if;
 
+  -- A non-demo order must enqueue exactly one WhatsApp event.
+  v_order := jsonb_set(v_order, '{status}', '"awaiting_transfers"'::jsonb);
+  v_order := jsonb_set(v_order, '{is_demo}', 'false'::jsonb);
+  v_real_order_id := (public.create_merlo_transfer_order(
+    gen_random_uuid(), repeat('c',64), v_order,
+    jsonb_build_array(jsonb_build_object(
+      'id',v_real_merchant_order_id,'merchant_id',v_merchant_id,
+      'subtotal',v_price,'route_distance_km',0,'shipping_fee',0,
+      'delivery_rate_tier_id',null,'delivery_address_snapshot','Dirección demo',
+      'merchant_name_snapshot','Comercio demo'
+    )),
+    jsonb_build_array(jsonb_build_object(
+      'merchant_order_id',v_real_merchant_order_id,'product_id',v_product_id,
+      'product_name_snapshot',v_product_name,'unit_price',v_price,'quantity',1
+    )),
+    '[]'::jsonb
+  )->>'order_id')::uuid;
+
+  select count(*) into v_count from public.whatsapp_event_outbox where order_id = v_real_order_id;
+  if v_count <> 1 then raise exception 'A real order did not enqueue exactly one WhatsApp event'; end if;
+
   -- Exercise atomic claiming and recovery of a worker that abandoned its lease.
-  insert into public.whatsapp_event_outbox(event_key,event_type,order_id,source_id,payload)
-  values ('lease-test:' || gen_random_uuid()::text,'order_created',v_order_id,v_order_id,'{}'::jsonb)
-  returning id into v_event_id;
+  select id into v_event_id
+  from public.whatsapp_event_outbox
+  where order_id = v_real_order_id and event_type = 'order_created';
 
   select count(*) into v_claimed
   from public.claim_whatsapp_outbox_batch(1)

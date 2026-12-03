@@ -32,6 +32,20 @@ jobs:
             echo "Checking $fn"
             deno check "$fn"
           done
+
+      - name: Require JWT verification for every Edge Function
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import tomllib
+
+          config = tomllib.loads(Path("supabase/config.toml").read_text(encoding="utf-8"))
+          for path in Path("supabase/functions").glob("*/index.ts"):
+              slug = path.parent.name
+              if config.get("functions", {}).get(slug, {}).get("verify_jwt") is not True:
+                  raise SystemExit(f"JWT verification must be explicitly enabled for {slug}")
+          print("All Edge Functions explicitly require JWT verification.")
+          PY
       - name: Check checkout security and behavior contracts
         run: python3 supabase/tests/checkout_source_contract.py
       - name: Check inline JavaScript and static HTML IDs

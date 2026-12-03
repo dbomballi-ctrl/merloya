@@ -1,0 +1,27 @@
+from pathlib import Path
+
+source = Path("supabase/functions/create-transfer-order/index.ts").read_text(encoding="utf-8")
+
+required = {
+    "admin accounts may use the customer checkout": '["usuario", "admin"].includes(customer.role)',
+    "demo mode requires all products to be demo": "const allProductsAreDemo = products.every(p => p.is_demo === true)",
+    "demo mode also requires all merchants to be demo": "const demoMode = allProductsAreDemo && [...merchantData.values()].every(x => x.merchant.is_demo === true)",
+    "real payouts are gated behind non-demo mode": "if (!demoMode) {",
+    "delivery payout account is checked only for real orders": 'if (fulfillmentType === "delivery") {\n        const { data: account }',
+    "idempotency key is validated": "idempotencyKey",
+    "server-side price is selected from products": '.select("id,comercio_id,nombre,precio,is_demo,publication_status")',
+    "checkout calls the atomic idempotent RPC": 'db.rpc("create_merlo_transfer_order"',
+}
+missing = [label for label, needle in required.items() if needle not in source]
+if missing:
+    raise SystemExit("Checkout source contract failed: " + "; ".join(missing))
+
+bank_guard = source.find("if (!demoMode) {")
+merchant_bank_check = source.find("if (!bank || (!bank.cbu && !bank.alias))")
+platform_bank_check = source.find("if (!account || (!account.cbu && !account.alias))")
+if min(bank_guard, merchant_bank_check, platform_bank_check) < 0:
+    raise SystemExit("Missing payout guard")
+if merchant_bank_check < bank_guard or platform_bank_check < bank_guard:
+    raise SystemExit("Real payout account checks must remain inside the non-demo guard")
+
+print(f"Validated {len(required)} checkout security/behavior contracts.")

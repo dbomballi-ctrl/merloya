@@ -19,6 +19,9 @@ declare
   v_second jsonb;
   v_count integer;
   v_event_id uuid;
+  v_payment_id uuid;
+  v_proof_id uuid;
+  v_assignment_id uuid;
   v_real_order_id uuid;
   v_real_merchant_order_id uuid := gen_random_uuid();
   v_attempts integer;
@@ -111,15 +114,19 @@ begin
   select count(*) into v_count from public.whatsapp_event_outbox where order_id = v_order_id;
   if v_count <> 0 then raise exception 'Demo checkout enqueued a WhatsApp notification'; end if;
 
-  -- A non-demo order must enqueue exactly one WhatsApp event.
+  -- A real delivery order queues recipient-specific WhatsApp lifecycle events.
   v_order := jsonb_set(v_order, '{status}', '"awaiting_transfers"'::jsonb);
   v_order := jsonb_set(v_order, '{is_demo}', 'false'::jsonb);
+  v_order := jsonb_set(v_order, '{fulfillment_type}', '"delivery"'::jsonb);
+  v_order := jsonb_set(v_order, '{delivery_address}', '"Av. Prueba 123"'::jsonb);
+  v_order := jsonb_set(v_order, '{shipping_total}', '100'::jsonb);
+  v_order := jsonb_set(v_order, '{total_amount}', to_jsonb(v_price + 100));
   v_real_order_id := (public.create_merlo_transfer_order(
     gen_random_uuid(), repeat('c',64), v_order,
     jsonb_build_array(jsonb_build_object(
       'id',v_real_merchant_order_id,'merchant_id',v_merchant_id,
-      'subtotal',v_price,'route_distance_km',0,'shipping_fee',0,
-      'delivery_rate_tier_id',null,'delivery_address_snapshot','Dirección demo',
+      'subtotal',v_price,'route_distance_km',1,'shipping_fee',100,
+      'delivery_rate_tier_id',null,'delivery_address_snapshot','Av. Prueba 123',
       'merchant_name_snapshot','Comercio demo'
     )),
     jsonb_build_array(jsonb_build_object(
@@ -130,16 +137,67 @@ begin
   )->>'order_id')::uuid;
 
   select count(*) into v_count from public.whatsapp_event_outbox where order_id = v_real_order_id;
-  if v_count <> 1 then raise exception 'A real order did not enqueue exactly one WhatsApp event'; end if;
+  if v_count <> 0 then raise exception 'Order creation queued an unsupported WhatsApp event'; end if;
+
+  insert into public.transfer_payments(order_id,merchant_order_id,payee_type,merchant_id,amount,destination_snapshot)
+  values (v_real_order_id,v_real_merchant_order_id,'merchant',v_merchant_id,1,'{"alias":"demo"}'::jsonb)
+  returning id into v_payment_id;
+
+  insert into public.payment_proofs(payment_id,storage_path,uploaded_by,operation_number)
+  values (v_payment_id,v_merchant_id::text||'/'||v_payment_id::text||'/proof.pdf',v_merchant_id,'CI-OP-123')
+  returning id into v_proof_id;
+
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='payment_proof_submitted'
+    and payload->>'recipient_type' in ('customer','merchant');
+  if v_count <> 2 then raise exception 'Payment proof did not queue customer and merchant notifications'; end if;
+
+  select count(*) into v_count from public.payment_proofs
+  where id=v_proof_id and operation_number='CI-OP-123';
+  if v_count <> 1 then raise exception 'Payment operation number was not persisted'; end if;
+
+  update public.merchant_orders set status='dispatched'
+  where id=v_real_merchant_order_id;
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='all_merchants_ready'
+    and payload->>'recipient_type'='admin';
+  if v_count <> 1 then raise exception 'Ready merchant event was not queued for admin'; end if;
+
+  insert into public.delivery_assignments(order_id,courier_id,assigned_by,status)
+  values (v_real_order_id,v_merchant_id,v_merchant_id,'assigned')
+  returning id into v_assignment_id;
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='courier_assigned'
+    and payload->>'recipient_type'='courier';
+  if v_count <> 1 then raise exception 'Courier assignment event was not queued'; end if;
+
+  update public.delivery_assignments set status='picked_up' where id=v_assignment_id;
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='delivery_picked_up'
+    and payload->>'recipient_type'='customer';
+  if v_count <> 1 then raise exception 'Pickup event was not queued for customer'; end if;
+
+  update public.delivery_assignments set status='delivered' where id=v_assignment_id;
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='delivery_delivered'
+    and payload->>'recipient_type'='customer';
+  if v_count <> 1 then raise exception 'Delivery event was not queued for customer'; end if;
+  select count(*) into v_count from public.whatsapp_event_outbox
+  where order_id=v_real_order_id and event_type='delivery_delivered'
+    and payload->>'recipient_type'='merchant';
+  if v_count <> 1 then raise exception 'Delivery event was not queued for merchant'; end if;
+
+  select count(*) into v_count from public.whatsapp_event_outbox where order_id=v_real_order_id;
+  if v_count <> 7 then raise exception 'Unexpected number of WhatsApp lifecycle events: '||v_count; end if;
 
   -- Exercise atomic claiming and recovery of a worker that abandoned its lease.
-  select id into v_event_id
-  from public.whatsapp_event_outbox
-  where order_id = v_real_order_id and event_type = 'order_created';
+  select id into v_event_id from public.whatsapp_event_outbox
+  where order_id=v_real_order_id order by created_at limit 1;
+  update public.whatsapp_event_outbox set status='sent'
+  where order_id=v_real_order_id and id<>v_event_id;
 
   select count(*) into v_claimed
-  from public.claim_whatsapp_outbox_batch(1)
-  where id = v_event_id;
+  from public.claim_whatsapp_outbox_batch(1) where id=v_event_id;
   if v_claimed <> 1 then raise exception 'Outbox event was not claimed'; end if;
 
   update public.whatsapp_event_outbox
@@ -147,14 +205,13 @@ begin
   where id = v_event_id;
 
   select count(*) into v_claimed
-  from public.claim_whatsapp_outbox_batch(1)
-  where id = v_event_id;
-  select attempts into v_attempts from public.whatsapp_event_outbox where id = v_event_id;
+  from public.claim_whatsapp_outbox_batch(1) where id=v_event_id;
+  select attempts into v_attempts from public.whatsapp_event_outbox where id=v_event_id;
   if v_claimed <> 1 or v_attempts <> 2 then
     raise exception 'Abandoned WhatsApp claim was not recovered';
   end if;
 
-  raise notice 'PASS transactional checkout, idempotency, demo isolation and outbox lease recovery';
+  raise notice 'PASS transactional checkout, idempotency, demo isolation, WhatsApp lifecycle events and outbox lease recovery';
 end;
 $checkout_test$;
 

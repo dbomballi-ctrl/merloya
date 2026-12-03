@@ -8,10 +8,18 @@ const TEMPLATE_NAMES = [
   "merloya_entregado_comercio",
 ];
 
+const cors = {
+  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+};
+
 Deno.serve(async (req: Request) => {
   const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-    status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return respond({ error: "Method not allowed" }, 405);
 
   const auth = req.headers.get("Authorization") ?? "";
@@ -40,7 +48,15 @@ Deno.serve(async (req: Request) => {
   }
 
   const endpoint = `https://graph.facebook.com/v27.0/${WABA_ID}/message_templates?fields=name,status,language,components&limit=100`;
-  const metaResponse = await fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+  let metaResponse: Response;
+  try {
+    metaResponse = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    return respond({ ok: false, stage: "meta_template_read", error: "Meta no respondió dentro de 10 segundos." }, 504);
+  }
   const meta = await metaResponse.json();
   if (!metaResponse.ok) return respond({
     ok: false, stage: "meta_template_read", status: metaResponse.status,

@@ -314,7 +314,7 @@ async function renderCustomerOrderHistory(userId){
   const db=window.merloDb;
   try{
     const {data:orders,error}=await db.from('orders')
-      .select('id,status,total_amount,created_at,delivery_address,is_demo,fulfillment_type')
+      .select('id,public_code,status,total_amount,created_at,delivery_address,is_demo,fulfillment_type')
       .eq('customer_id',userId).order('created_at',{ascending:false}).limit(25);
     if(error)throw error;
     if(!orders?.length)return '<section class="catalog-manager"><h3>Mis compras</h3><p class="notice">Todavía no tenés compras.</p></section>';
@@ -327,7 +327,7 @@ async function renderCustomerOrderHistory(userId){
     if(merchantError)throw merchantError;
     const labels={awaiting_transfers:'Esperando transferencias',payment_review:'Pago en revisión',confirmed:'Pago confirmado',preparing:'En preparación',dispatched:'Listo para reparto',delivered:'Entregado',cancelled:'Cancelado',awaiting_transfer:'Pendiente de transferencia',proof_submitted:'Comprobante enviado',verified:'Transferencia verificada',rejected:'Comprobante rechazado'};
     return '<section class="catalog-manager"><h3>Mis compras</h3>'+orders.map(o=>
-      '<article class="catalog-product"><div><b>Pedido '+esc(o.id.slice(0,8))+'</b><p class="muted">'+new Date(o.created_at).toLocaleString('es-AR')+' · '+esc(o.is_demo?'Prueba':(labels[o.status]||o.status))+'</p>'+
+      '<article class="catalog-product"><div><b>Pedido '+esc(o.public_code||o.id.slice(0,8))+'</b><p class="muted">'+new Date(o.created_at).toLocaleString('es-AR')+' · '+esc(o.is_demo?'Prueba':(labels[o.status]||o.status))+'</p>'+(o.is_demo?'':'<a class="pill" style="display:inline-block;text-decoration:none;margin:4px 0" href="/pedido/'+esc(o.public_code)+'">Ver seguimiento</a>')+
       '<p class="notice">'+esc(o.fulfillment_type==='pickup'?'Retiro en comercio':(o.delivery_address||'Delivery'))+'</p>'+
       (merchantOrders||[]).filter(m=>m.order_id===o.id).map(m=>'<p class="muted">'+esc(m.merchant_name_snapshot)+' · '+esc(labels[m.status]||m.status)+(o.fulfillment_type==='pickup'?' · '+esc(m.delivery_address_snapshot):'')+'</p>').join('')+
       '<b>Total '+money(Number(o.total_amount))+'</b></div>'+

@@ -43,6 +43,7 @@
 - Asignación manual de pedidos delivery confirmados.
 - Revisión de pagos de comercio y de delivery.
 - Validación administrativa de las siete plantillas de WhatsApp configuradas en Meta (consulta de estado/idioma/variables; no envía mensajes).
+- El cliente puede informar el número de operación al subir el comprobante; queda guardado y visible en el panel de revisión del comercio.
 
 ### Repartidor
 - Consulta de entregas asignadas.
@@ -104,6 +105,7 @@ El proyecto conectado registra las siguientes migraciones operativas:
 - `20261203230000_whatsapp_ready_advisory_lock`
 - `20261203230500_restrict_platform_settings_client_updates`
 - `20261203231000_transactional_foreign_key_indexes`
+- `20261203232000_payment_proof_operation_number`
 - `serialize_whatsapp_ready_events`
 - `restore_public_merchant_profile_columns`
 

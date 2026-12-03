@@ -175,6 +175,9 @@ begin
      or position('is_demo' in pg_get_functiondef('public.enqueue_whatsapp_delivery_event()'::regprocedure)) = 0 then
     raise exception 'Demo order suppression is missing from a WhatsApp lifecycle trigger';
   end if;
+  if position('for update' in lower(pg_get_functiondef('public.refresh_merlo_order_payment_status()'::regprocedure))) = 0 then
+    raise exception 'Concurrent payment status aggregation is not serialized';
+  end if;
   if not exists (select 1 from pg_trigger where tgname='whatsapp_queue_payment_proof' and not tgisinternal)
      or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_merchant_ready' and not tgisinternal)
      or not exists (select 1 from pg_trigger where tgname='whatsapp_queue_delivery_events' and not tgisinternal) then

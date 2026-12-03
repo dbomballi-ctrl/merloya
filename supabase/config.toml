@@ -32,3 +32,6 @@ verify_jwt = true
 
 [functions.manage-merchant-orders]
 verify_jwt = true
+
+[functions.whatsapp-outbox-worker]
+verify_jwt = true

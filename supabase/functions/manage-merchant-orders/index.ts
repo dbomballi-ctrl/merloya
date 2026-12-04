@@ -1,8 +1,7 @@
+import { corsHeaders } from "../_shared/cors.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const cors={"Access-Control-Allow-Origin":Deno.env.get("APP_ORIGIN")??"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
 function scheduleWhatsAppDispatch() {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -18,6 +17,8 @@ function scheduleWhatsAppDispatch() {
   EdgeRuntime.waitUntil(task);
 }
 Deno.serve(async(req)=>{
+  const cors = corsHeaders(req);
+  const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"Method not allowed"},405);
   const auth=req.headers.get("Authorization");if(!auth)return json({error:"No autenticado."},401);

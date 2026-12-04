@@ -1,3 +1,4 @@
+import { corsHeaders } from "../_shared/cors.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 declare const EdgeRuntime: { waitUntil: (promise: Promise<unknown>) => void };
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -14,13 +15,6 @@ const TEMPLATE_VARIABLES: Record<string, number> = {
   merloya_en_camino: 5,
   merloya_entregado: 3,
   merloya_entregado_comercio: 4,
-};
-
-const cors = {
-  "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
 };
 
 type OutboxEvent = {
@@ -324,6 +318,7 @@ async function updateEvent(db: any, event: OutboxEvent, values: Record<string, u
 }
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
   const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });

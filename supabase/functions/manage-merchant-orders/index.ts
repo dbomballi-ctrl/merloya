@@ -35,7 +35,7 @@ Deno.serve(async(req)=>{
       if(profile.role==="comercio")query=query.eq("merchant_id",user.id);
       const {data,error}=await query;if(error)throw error;
       const orders=(data??[]).map(({transfer_payments:payments,...row})=>{
-        const parent=row.orders;
+        const parent=Array.isArray(row.orders)?row.orders[0]:row.orders;
         const shipping=Number(row.shipping_fee);
         const expected=Math.round((Number(row.subtotal)+shipping)*100);
         const due=parent?.fulfillment_type==="delivery" && !parent.is_demo
@@ -43,7 +43,7 @@ Deno.serve(async(req)=>{
           && !payments.some(p=>p.payee_type==="merlo_ya")
           && payments.some(p=>p.payee_type==="merchant" && p.merchant_id===row.merchant_id
             && p.status==="verified" && Math.round(Number(p.amount)*100)===expected);
-        return {...row,shipping_settlement_due:due&&!row.shipping_settled_at};
+        return {...row,orders:parent,shipping_settlement_due:due&&!row.shipping_settled_at};
       });
       let settlement_alias=null;
       if(profile.role==="comercio" && orders.some(o=>o.shipping_settlement_due)){

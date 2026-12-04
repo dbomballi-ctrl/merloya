@@ -79,6 +79,17 @@ Deno.serve(async(req)=>{
       if(error)throw error;
       return json({success:true,settlement:data});
     }
+    if(body.action==="cancel_unpaid_order"){
+      if(profile.role!=="admin")return json({error:"Solo administración puede cancelar este pedido."},403);
+      const id=String(body.order_id??"");
+      if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return json({error:"Pedido inválido."},400);
+      const {data,error}=await db.rpc("cancel_merlo_unpaid_order",{_order_id:id,_actor_id:user.id});
+      if(error?.code==="42501")return json({error:"No tenés permisos para cancelar este pedido."},403);
+      if(error?.code==="P0002")return json({error:"Pedido inexistente."},404);
+      if(error?.code==="22023")return json({error:"Solo podés cancelar pedidos sin comprobantes, pagos ni reparto asignado."},409);
+      if(error)throw error;
+      return json({success:true,order:data});
+    }
     if(body.action==="update_status"){
       const id=String(body.merchant_order_id??"");
       const next=String(body.status??"");

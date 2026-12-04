@@ -69,7 +69,6 @@ Deno.serve(async (req) => {
 
     const allProductsAreDemo = products.every(p => p.is_demo === true);
     let rates: any[] = [];
-    let platformAccount: any = null;
     if (fulfillmentType === "delivery") {
       const { data, error: rateError } = await db.from("delivery_rate_tiers")
         .select("id,label,min_km,max_km,fee").eq("active", true).order("sort_order");
@@ -110,11 +109,10 @@ Deno.serve(async (req) => {
       }
       if (fulfillmentType === "delivery") {
         const { data: account } = await db.from("platform_settings")
-          .select("account_holder,bank_name,cbu,alias").eq("id", true).maybeSingle();
-        if (!account || (!account.cbu && !account.alias)) {
-          return json({ error: "Merlo Ya todavía no configuró su cuenta bancaria." }, 409);
+          .select("alias").eq("id", true).maybeSingle();
+        if (!account?.alias?.trim()) {
+          return json({ error: "Merlo Ya todavía no configuró el alias para liquidar envíos." }, 409);
         }
-        platformAccount = account;
       }
     }
 
@@ -191,14 +189,14 @@ Deno.serve(async (req) => {
           quantity: x.quantity,
         });
       }
-      const destinations = [
-        { payee_type: "merchant", merchant_id: part.merchantId, amount: part.subtotal, destination_snapshot: part.bank },
-        { payee_type: "merlo_ya", merchant_id: null, amount: part.shipping, destination_snapshot: platformAccount },
-      ];
-      for (const d of destinations) {
-        if (!demoMode && d.amount > 0) obligations.push({
-          merchant_order_id: merchantOrderId, payee_type: d.payee_type,
-          merchant_id: d.merchant_id, amount: d.amount, destination_snapshot: d.destination_snapshot,
+      const amountDue = part.subtotal + part.shipping;
+      if (!demoMode && amountDue > 0) {
+        obligations.push({
+          merchant_order_id: merchantOrderId,
+          payee_type: "merchant",
+          merchant_id: part.merchantId,
+          amount: amountDue,
+          destination_snapshot: part.bank,
         });
       }
       summaries.push({

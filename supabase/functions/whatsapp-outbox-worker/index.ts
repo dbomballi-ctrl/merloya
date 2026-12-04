@@ -221,7 +221,7 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
         if (ctx.order.fulfillment_type !== "delivery" || Number(suborder.shipping_fee) <= 0) {
           return { skip: "no_shipping_fee_to_settle" };
         }
-        // The transfer checkout already charges the customer for platform delivery.
+        // Older orders may have billed shipping directly to the customer.
         const { data: customerShipping, error: paymentError } = await db.from("transfer_payments")
           .select("id")
           .eq("order_id", ctx.order.id)
@@ -231,15 +231,31 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
         if (paymentError) throw paymentError;
         if (customerShipping) return { skip: "shipping_billed_to_customer" };
 
+        const { data: merchantPayment, error: merchantPaymentError } = await db.from("transfer_payments")
+          .select("amount")
+          .eq("order_id", ctx.order.id)
+          .eq("merchant_order_id", suborder.id)
+          .eq("merchant_id", suborder.merchant_id)
+          .eq("payee_type", "merchant")
+          .eq("status", "verified")
+          .maybeSingle();
+        if (merchantPaymentError) throw merchantPaymentError;
+        const expected = Number(suborder.subtotal) + Number(suborder.shipping_fee);
+        if (!merchantPayment || Math.round(Number(merchantPayment.amount) * 100) !== Math.round(expected * 100)) {
+          return { skip: "merchant_shipping_payment_not_verified" };
+        }
+
         const { data: platform, error: platformError } = await db.from("platform_settings")
           .select("alias,account_holder").eq("id", true).maybeSingle();
         if (platformError) throw platformError;
+        const alias = firstText(platform?.alias);
+        if (!alias) throw new Error("Merlo Ya no tiene un alias de liquidación configurado.");
         return {
           phone: normalizePhone(firstText(merchant.whatsapp, merchant.phone)),
           template: "merloya_entregado_comercio",
           parameters: [
             ctx.orderCode, money(suborder.shipping_fee),
-            clean(platform?.alias, "Alias de Merlo Ya"),
+            alias,
             clean(platform?.account_holder, "Merlo Ya"),
           ],
         };

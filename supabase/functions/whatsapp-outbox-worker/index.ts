@@ -223,14 +223,28 @@ async function prepareMessage(db: any, event: OutboxEvent): Promise<PreparedMess
           parameters: [ctx.orderCode, ctx.merchantNames, ctx.deliveryAddress],
         };
       }
-      if (recipientType === "merchant" && merchant) {
-        const { data: platform } = await db.from("platform_settings")
+      if (recipientType === "merchant" && merchant && suborder) {
+        if (ctx.order.fulfillment_type !== "delivery" || Number(suborder.shipping_fee) <= 0) {
+          return { skip: "no_shipping_fee_to_settle" };
+        }
+        // The transfer checkout already charges the customer for platform delivery.
+        const { data: customerShipping, error: paymentError } = await db.from("transfer_payments")
+          .select("id")
+          .eq("order_id", ctx.order.id)
+          .eq("merchant_order_id", suborder.id)
+          .eq("payee_type", "merlo_ya")
+          .limit(1).maybeSingle();
+        if (paymentError) throw paymentError;
+        if (customerShipping) return { skip: "shipping_billed_to_customer" };
+
+        const { data: platform, error: platformError } = await db.from("platform_settings")
           .select("alias,account_holder").eq("id", true).maybeSingle();
+        if (platformError) throw platformError;
         return {
           phone: normalizePhone(firstText(merchant.whatsapp, merchant.phone)),
           template: "merloya_entregado_comercio",
           parameters: [
-            ctx.orderCode, money(suborder?.shipping_fee ?? 0),
+            ctx.orderCode, money(suborder.shipping_fee),
             clean(platform?.alias, "Alias de Merlo Ya"),
             clean(platform?.account_holder, "Merlo Ya"),
           ],

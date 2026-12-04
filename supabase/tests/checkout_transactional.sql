@@ -189,7 +189,7 @@ begin
   if v_count <> 1 then raise exception 'Delivery event was not queued for merchant'; end if;
 
   select count(*) into v_count from public.whatsapp_event_outbox where order_id=v_real_order_id;
-  if v_count <> 7 then raise exception 'Unexpected number of WhatsApp lifecycle events: '||v_count; end if;
+  if v_count <> 7 then raise exception 'Unexpected number of WhatsApp lifecycle events: %', v_count; end if;
 
   -- Exercise atomic claiming and recovery of a worker that abandoned its lease.
   select id into v_event_id from public.whatsapp_event_outbox

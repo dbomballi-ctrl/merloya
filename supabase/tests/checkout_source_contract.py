@@ -64,7 +64,9 @@ if "get-order-tracking" not in frontend or "window.merloPendingOrderCode=match[1
 
 worker = Path("supabase/functions/whatsapp-outbox-worker/index.ts").read_text(encoding="utf-8")
 worker_required = {
-    "WhatsApp worker accepts only admin or service-role calls": "const isServiceRole = authorization ===",
+    "WhatsApp worker accepts only admin, service-role, or Vault-authenticated scheduler calls": "const isServiceRole = authorization ===",
+    "WhatsApp scheduler uses a Vault-backed token": '"verify_whatsapp_worker_cron_token"',
+    "WhatsApp scheduler token is never accepted without database verification": 'req.headers.get("x-merloya-cron-token")',
     "WhatsApp test mode defaults to enabled": "const testMode = settings?.test_mode !== false",
     "WhatsApp test mode enforces the explicit recipient allowlist": "if (testMode && !allowlist.has(phone))",
     "WhatsApp worker checks Meta-approved templates": 'template.status !== "APPROVED"',

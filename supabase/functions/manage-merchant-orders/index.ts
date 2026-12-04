@@ -31,10 +31,38 @@ Deno.serve(async(req)=>{
   try{
     const body=await req.json();
     if(body.action==="list"){
-      let query=db.from("merchant_orders").select("id,order_id,merchant_id,status,subtotal,shipping_fee,delivery_address_snapshot,merchant_name_snapshot,created_at,orders!inner(id,status,fulfillment_type,delivery_address,delivery_zone,customer_phone,total_amount,created_at),order_items(id,product_name_snapshot,unit_price,quantity,line_total)").order("created_at",{ascending:false}).limit(100);
+      let query=db.from("merchant_orders").select("id,order_id,merchant_id,status,subtotal,shipping_fee,shipping_settled_at,delivery_address_snapshot,merchant_name_snapshot,created_at,orders!inner(id,status,fulfillment_type,is_demo,closed_at,delivery_address,delivery_zone,customer_phone,total_amount,created_at),order_items(id,product_name_snapshot,unit_price,quantity,line_total),transfer_payments(payee_type,merchant_id,amount,status)").order("created_at",{ascending:false}).limit(100);
       if(profile.role==="comercio")query=query.eq("merchant_id",user.id);
       const {data,error}=await query;if(error)throw error;
-      return json({success:true,orders:data??[]});
+      const orders=(data??[]).map(({transfer_payments:payments,...row})=>{
+        const parent=row.orders;
+        const shipping=Number(row.shipping_fee);
+        const expected=Math.round((Number(row.subtotal)+shipping)*100);
+        const due=parent?.fulfillment_type==="delivery" && !parent.is_demo
+          && parent.status==="delivered" && row.status==="delivered" && shipping>0
+          && !payments.some(p=>p.payee_type==="merlo_ya")
+          && payments.some(p=>p.payee_type==="merchant" && p.merchant_id===row.merchant_id
+            && p.status==="verified" && Math.round(Number(p.amount)*100)===expected);
+        return {...row,shipping_settlement_due:due&&!row.shipping_settled_at};
+      });
+      let settlement_alias=null;
+      if(profile.role==="comercio" && orders.some(o=>o.shipping_settlement_due)){
+        const {data:platform,error:aliasError}=await db.from("platform_settings")
+          .select("alias").eq("id",true).maybeSingle();
+        if(aliasError)throw aliasError;
+        settlement_alias=platform?.alias?.trim()||null;
+      }
+      return json({success:true,orders,settlement_alias});
+    }
+    if(body.action==="confirm_shipping_settlement"){
+      if(profile.role!=="comercio")return json({error:"Solo el comercio puede confirmar la transferencia."},403);
+      const id=String(body.merchant_order_id??"");
+      if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return json({error:"Pedido inválido."},400);
+      const {data,error}=await db.rpc("confirm_merlo_shipping_settlement",{_merchant_order_id:id,_actor_id:user.id});
+      if(error?.code==="42501")return json({error:"No podés confirmar el envío de otro comercio."},403);
+      if(error?.code==="22023")return json({error:"Este pedido todavía no está disponible para liquidar."},409);
+      if(error)throw error;
+      return json({success:true,settlement:data});
     }
     if(body.action==="update_status"){
       const id=String(body.merchant_order_id??"");

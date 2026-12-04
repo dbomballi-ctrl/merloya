@@ -8,3 +8,33 @@ verify_jwt = true
 
 [functions.submit-transfer-proof]
 verify_jwt = true
+
+[functions.manage-platform-settings]
+verify_jwt = true
+
+[functions.notify-order-whatsapp]
+verify_jwt = true
+
+[functions.manage-delivery-assignment]
+verify_jwt = true
+
+[functions.admin-catalog]
+verify_jwt = true
+
+[functions.super-service]
+verify_jwt = true
+
+[functions.review-merchant-catalog]
+verify_jwt = true
+
+[functions.manage-courier-profiles]
+verify_jwt = true
+
+[functions.manage-merchant-orders]
+verify_jwt = true
+
+[functions.whatsapp-outbox-worker]
+verify_jwt = false # Function performs admin, service-role, and Vault-backed scheduler authentication internally.
+
+[functions.get-order-tracking]
+verify_jwt = true

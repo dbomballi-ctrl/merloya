@@ -297,7 +297,11 @@ async function sendTemplate(token: string, to: string, templateName: string, par
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data?.error?.message ?? "Meta rechazó el envío de WhatsApp.");
-  return data?.messages?.[0]?.id ?? null;
+  const messageId = data?.messages?.[0]?.id;
+  if (typeof messageId !== "string" || !messageId.trim()) {
+    throw new Error("Meta did not return a WhatsApp message ID.");
+  }
+  return messageId;
 }
 
 async function updateEvent(db: any, event: OutboxEvent, values: Record<string, unknown>) {
@@ -365,7 +369,7 @@ Deno.serve(async (req: Request) => {
   if (claimError) return respond({ error: "Could not claim WhatsApp events", detail: claimError.message }, 500);
 
   const summary = { claimed: (events ?? []).length, sent: 0, skipped: 0, failed: 0 };
-  let templates: Map<string, any> | null = null;
+  let templates: Promise<Map<string, any>> | undefined;
 
   for (const event of (events ?? []) as OutboxEvent[]) {
     try {
@@ -396,8 +400,8 @@ Deno.serve(async (req: Request) => {
         summary.skipped++;
         continue;
       }
-      if (!templates) templates = await loadTemplates(whatsappToken);
-      const messageId = await sendTemplate(whatsappToken, phone, prepared.template, prepared.parameters, templates);
+      templates ??= loadTemplates(whatsappToken);
+      const messageId = await sendTemplate(whatsappToken, phone, prepared.template, prepared.parameters, await templates);
       await updateEvent(db, event, {
         status: "sent", processed_at: new Date().toISOString(),
         claimed_at: null, last_error: null, provider_message_id: messageId,

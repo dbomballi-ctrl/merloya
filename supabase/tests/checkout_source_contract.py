@@ -7,6 +7,7 @@ required = {
     "demo mode requires all products to be demo": "const allProductsAreDemo = products.every(p => p.is_demo === true)",
     "demo mode also requires all merchants to be demo": "const demoMode = allProductsAreDemo && [...merchantData.values()].every(x => x.merchant.is_demo === true)",
     "real payouts are gated behind non-demo mode": "if (!demoMode) {",
+    "merchant transfer includes shipping": "const amountDue = part.subtotal + part.shipping;",
     "delivery payout account is checked only for real orders": 'if (fulfillmentType === "delivery") {\n        const { data: account }',
     "idempotency key is validated": "idempotencyKey",
     "server-side price is selected from products": '.select("id,comercio_id,nombre,precio,is_demo,publication_status")',
@@ -21,7 +22,7 @@ if missing:
 
 bank_guard = source.find("if (!demoMode) {")
 merchant_bank_check = source.find("if (!bank || (!bank.cbu && !bank.alias))")
-platform_bank_check = source.find("if (!account || (!account.cbu && !account.alias))")
+platform_bank_check = source.find("if (!account?.alias?.trim())")
 if min(bank_guard, merchant_bank_check, platform_bank_check) < 0:
     raise SystemExit("Missing payout guard")
 if merchant_bank_check < bank_guard or platform_bank_check < bank_guard:

@@ -4,7 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 const { Client } = pg;
 const connectionString = process.env.TEST_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const concurrency = 12;
+const concurrency = 40;
 const admin = new Client({ connectionString });
 const clients = [];
 const orderIds = new Set();
@@ -59,10 +59,13 @@ try {
     quantity: 1,
   }];
 
-  const requests = Array.from({ length: concurrency }, async () => {
-    const client = new Client({ connectionString });
-    clients.push(client);
-    await client.connect();
+  const concurrentClients = Array.from({ length: concurrency }, () => new Client({ connectionString }));
+  clients.push(...concurrentClients);
+  const connections = await Promise.allSettled(concurrentClients.map((client) => client.connect()));
+  const failedConnection = connections.find((result) => result.status === "rejected");
+  if (failedConnection) throw failedConnection.reason;
+
+  const requests = concurrentClients.map(async (client) => {
     const result = await client.query(
       `select public.create_merlo_transfer_order(
         $1::uuid, $2::text, $3::jsonb, $4::jsonb, $5::jsonb, '[]'::jsonb
@@ -99,7 +102,7 @@ try {
       || row.transfers !== 0 || row.whatsapp_events !== 0) {
     throw new Error("Concurrent checkout produced inconsistent or non-demo side effects: " + JSON.stringify(row));
   }
-  // Simulate 12 different customer accounts placing independent orders at the same time.
+  // Use separate connections to submit every customer's checkout in the same burst.
   for (let i = 0; i < concurrency; i++) {
     const customerId = randomUUID();
     customerIds.push(customerId);
@@ -128,10 +131,8 @@ try {
     throw new Error("Could not create isolated demo customer profiles for concurrency test");
   }
 
-  const independentRequests = independentKeys.map(async ({ customerId, key }) => {
-    const client = new Client({ connectionString });
-    clients.push(client);
-    await client.connect();
+  const independentRequests = independentKeys.map(async ({ customerId, key }, index) => {
+    const client = concurrentClients[index];
     const independentMerchantOrderId = randomUUID();
     const independentFingerprint = createHash("sha256").update(randomUUID()).digest("hex");
     const independentOrder = { ...order, customer_id: customerId };
@@ -164,7 +165,7 @@ try {
   independentOrderIds.forEach((id) => orderIds.add(id));
   if (new Set(independentOrderIds).size !== concurrency
       || independentResults.some((result) => result.replayed !== false)) {
-    throw new Error("Independent customer checkouts did not create 12 distinct orders");
+    throw new Error(`Independent customer checkouts did not create ${concurrency} distinct orders`);
   }
   const independentCounts = await admin.query(`
     select
@@ -232,10 +233,7 @@ try {
     from unnest($2::uuid[]) as x(id)
   `, [orderId,eventIds]);
 
-  const claimResults = await Promise.all(Array.from({ length: concurrency }, async () => {
-    const client = new Client({ connectionString });
-    clients.push(client);
-    await client.connect();
+  const claims = await Promise.allSettled(concurrentClients.map(async (client) => {
     await client.query("begin");
     try {
       const result = await client.query(
@@ -249,7 +247,9 @@ try {
       throw error;
     }
   }));
-  const claimedIds = claimResults.flat();
+  const failedClaim = claims.find((result) => result.status === "rejected");
+  if (failedClaim) throw failedClaim.reason;
+  const claimedIds = claims.filter((result) => result.status === "fulfilled").flatMap((result) => result.value);
   if (claimedIds.length !== concurrency || new Set(claimedIds).size !== concurrency
       || eventIds.some((id) => !claimedIds.includes(id))) {
     throw new Error(`Outbox workers did not claim ${concurrency} distinct events: ${claimedIds.length} returned`);

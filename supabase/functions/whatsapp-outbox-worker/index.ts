@@ -410,7 +410,9 @@ Deno.serve(async (req: Request) => {
         continue;
       }
       templates ??= loadTemplates(whatsappToken);
-      const messageId = await sendTemplate(whatsappToken, phone, prepared.template, prepared.parameters, await templates);
+      // Meta registered these Argentine sandbox recipients without the mobile prefix.
+      const recipient = testMode ? phone.replace(/^549(?=\d{10}$)/, "54") : phone;
+      const messageId = await sendTemplate(whatsappToken, recipient, prepared.template, prepared.parameters, await templates);
       await updateEvent(db, event, {
         status: "sent", processed_at: new Date().toISOString(),
         claimed_at: null, last_error: null, provider_message_id: messageId,

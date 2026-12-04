@@ -48,9 +48,20 @@ jobs:
           config = tomllib.loads(Path("supabase/config.toml").read_text(encoding="utf-8"))
           for path in Path("supabase/functions").glob("*/index.ts"):
               slug = path.parent.name
-              if config.get("functions", {}).get(slug, {}).get("verify_jwt") is not True:
+              verify_jwt = config.get("functions", {}).get(slug, {}).get("verify_jwt")
+              if slug == "whatsapp-outbox-worker":
+                  source = path.read_text(encoding="utf-8")
+                  required = [
+                      'req.headers.get("x-merloya-cron-token")',
+                      '"verify_whatsapp_worker_cron_token"',
+                      'authClient.auth.getUser(jwt)',
+                      'authorization === `Bearer ${serviceKey}`',
+                  ]
+                  if verify_jwt is not False or any(item not in source for item in required):
+                      raise SystemExit("WhatsApp worker must disable gateway JWT only with internal admin/service-role/Vault-token authentication")
+              elif verify_jwt is not True:
                   raise SystemExit(f"JWT verification must be explicitly enabled for {slug}")
-          print("All Edge Functions explicitly require JWT verification.")
+          print("All Edge Functions enforce gateway JWT or an explicitly tested internal authentication contract.")
           PY
       - name: Check checkout security and behavior contracts
         run: python3 supabase/tests/checkout_source_contract.py

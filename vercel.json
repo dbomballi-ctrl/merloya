@@ -4,11 +4,7 @@
   "rewrites": [
     {
       "source": "/pedido/:path*",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/",
-      "destination": "/index.html"
+      "destination": "/"
     }
   ]
 }

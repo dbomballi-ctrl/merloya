@@ -321,8 +321,22 @@ Deno.serve(async (req: Request) => {
   }
 
   const authorization = req.headers.get("Authorization") ?? "";
+  const db = createClient(supabaseUrl, serviceKey);
+  const cronToken = req.headers.get("x-merloya-cron-token") ?? "";
+  let isScheduled = false;
+  if (cronToken) {
+    const { data: cronAuthorized, error: cronAuthError } = await db.rpc(
+      "verify_whatsapp_worker_cron_token",
+      { p_token: cronToken },
+    );
+    if (cronAuthError || cronAuthorized !== true) {
+      return respond({ error: "Invalid scheduler credentials" }, 401);
+    }
+    isScheduled = true;
+  }
+
   const isServiceRole = authorization === `Bearer ${serviceKey}`;
-  if (!isServiceRole) {
+  if (!isScheduled && !isServiceRole) {
     const jwt = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
     if (!jwt) return respond({ error: "Authentication required" }, 401);
     const authClient = createClient(supabaseUrl, anonKey, {
@@ -331,7 +345,7 @@ Deno.serve(async (req: Request) => {
     });
     const { data: userData, error: userError } = await authClient.auth.getUser(jwt);
     if (userError || !userData.user) return respond({ error: "Invalid session" }, 401);
-    const { data: profile } = await createClient(supabaseUrl, serviceKey)
+    const { data: profile } = await db
       .from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
     if (profile?.role !== "admin") return respond({ error: "Admin only" }, 403);
   }
@@ -340,7 +354,6 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return respond({ error: "Invalid JSON body" }, 400); }
   if (body.action !== "process") return respond({ error: "Action not supported" }, 400);
 
-  const db = createClient(supabaseUrl, serviceKey);
   const limit = Math.min(50, Math.max(1, Math.trunc(Number(body.limit) || 10)));
   const remainingBatches = Math.min(4, Math.max(0, Math.trunc(Number(body.remainingBatches ?? 4))));
   const { data: settings } = await db.from("whatsapp_dispatch_settings")

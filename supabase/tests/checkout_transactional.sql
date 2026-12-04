@@ -119,6 +119,8 @@ begin
   v_order := jsonb_set(v_order, '{is_demo}', 'false'::jsonb);
   v_order := jsonb_set(v_order, '{fulfillment_type}', '"delivery"'::jsonb);
   v_order := jsonb_set(v_order, '{delivery_address}', '"Av. Prueba 123"'::jsonb);
+  v_order := jsonb_set(v_order, '{delivery_latitude}', ' -34.6000'::jsonb);
+  v_order := jsonb_set(v_order, '{delivery_longitude}', ' -58.4000'::jsonb);
   v_order := jsonb_set(v_order, '{shipping_total}', '100'::jsonb);
   v_order := jsonb_set(v_order, '{total_amount}', to_jsonb(v_price + 100));
   v_real_order_id := (public.create_merlo_transfer_order(

@@ -52,6 +52,19 @@ Deno.serve(async(req)=>{
         if(aliasError)throw aliasError;
         settlement_alias=platform?.alias?.trim()||null;
       }
+      if(profile.role==="admin"){
+        const candidates=[...new Set(orders.filter(o=>o.orders?.status==="awaiting_transfers").map(o=>o.order_id))];
+        if(candidates.length){
+          const {data:payments,error:paymentsError}=await db.from("transfer_payments")
+            .select("order_id,status").in("order_id",candidates);
+          if(paymentsError)throw paymentsError;
+          const unpaid=new Set((payments??[]).map(p=>p.order_id));
+          for(const payment of payments??[]){
+            if(payment.status!=="awaiting_transfer")unpaid.delete(payment.order_id);
+          }
+          return json({success:true,orders:orders.map(o=>({...o,can_cancel_unpaid:unpaid.has(o.order_id)})),settlement_alias});
+        }
+      }
       return json({success:true,orders,settlement_alias});
     }
     if(body.action==="view_shipping_settlement_proof"){
